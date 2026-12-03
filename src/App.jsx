@@ -8,7 +8,7 @@ import {
   ShieldCheck, Calendar, Lock, Settings, Edit2, LogOut, ShieldAlert,
   FolderOpen, CheckCircle2, Clock, HeartPulse, BarChart3, ChevronDown,
   Search, Download, Plus, Inbox, Check, CheckCircle, Pencil, Trash2,
-  Info, XCircle, AlertTriangle,
+  Info, XCircle, AlertTriangle, UserCheck,
 } from 'lucide-react';
 
 import { auth, db, googleProvider } from './services/firebase';
@@ -45,10 +45,15 @@ export default function App() {
   const [deptModal, setDeptModal] = useState({ open: false, firstTime: false });
   const [itemModal, setItemModal] = useState({ open: false, item: null });
   const [adminModalOpen, setAdminModalOpen] = useState(false);
-  const [confirmState, setConfirmState] = useState({ open: false, title: '', message: '', onConfirm: null });
+  const [confirmState, setConfirmState] = useState({
+    open: false,
+    title: '',
+    message: '',
+    onConfirm: null,
+  });
 
   const isAdmin = useMemo(
-    () => Boolean(user && ADMIN_EMAILS.includes(user.email)),
+    () => Boolean(user && ADMIN_EMAILS.includes(user.email.toLowerCase())),
     [user]
   );
   const isYearLocked = (systemConfig.lockedYears || []).includes(selectedYear);
@@ -61,15 +66,21 @@ export default function App() {
     }, 3600);
   }, []);
 
-  // 讀取盤點資料
+  // ★ 核心權限查詢：管理員撈全校該年度；一般同仁嚴格只撈「createdBy == 自己信箱」的資料
   const loadInventoryItems = useCallback(
-    async (year, adminFlag, dept) => {
+    async (year, adminFlag, userEmail) => {
+      if (!userEmail) return;
       setLoading(true);
       try {
         const invRef = collection(db, 'inventories');
         const q = adminFlag
           ? query(invRef, where('year', '==', year))
-          : query(invRef, where('year', '==', year), where('department', '==', dept || ''));
+          : query(
+              invRef,
+              where('year', '==', year),
+              where('createdBy', '==', userEmail)
+            );
+
         const snap = await getDocs(q);
         const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
@@ -101,9 +112,12 @@ export default function App() {
         return;
       }
 
-      const email = (fbUser.email || '').toLowerCase();
-      const adminFlag = ADMIN_EMAILS.includes(email);
-      if (!email.endsWith(ALLOWED_DOMAIN) && !adminFlag) {
+      // 保留原始信箱字串以完全對齊 Firebase Auth Token，另用小寫檢查網域與管理員
+      const rawEmail = fbUser.email || '';
+      const lowerEmail = rawEmail.toLowerCase();
+      const adminFlag = ADMIN_EMAILS.map((e) => e.toLowerCase()).includes(lowerEmail);
+
+      if (!lowerEmail.endsWith(ALLOWED_DOMAIN) && !adminFlag) {
         showToast(`僅限長榮女中校內信箱 (${ALLOWED_DOMAIN}) 登入！`, 'error');
         await signOut(auth);
         return;
@@ -111,13 +125,12 @@ export default function App() {
 
       const currentUser = {
         uid: fbUser.uid,
-        email,
-        displayName: fbUser.displayName || email.split('@')[0],
+        email: rawEmail,
+        displayName: fbUser.displayName || rawEmail.split('@')[0],
       };
       setUser(currentUser);
 
       try {
-        // 讀取系統設定與個人處室
         const [cfgSnap, userSnap] = await Promise.all([
           getDoc(doc(db, 'system_settings', 'config')),
           getDoc(doc(db, 'users', currentUser.uid)),
@@ -135,12 +148,12 @@ export default function App() {
 
         const profile = userSnap.exists() ? userSnap.data() : null;
         setUserProfile(profile);
-        setFilterDept(adminFlag ? 'ALL' : profile?.department || '');
+        setFilterDept(adminFlag ? 'ALL' : profile?.department || 'ALL');
 
         if (!profile?.department) {
           setDeptModal({ open: true, firstTime: true });
         } else {
-          await loadInventoryItems(activeYear, adminFlag, profile.department);
+          await loadInventoryItems(activeYear, adminFlag, currentUser.email);
         }
       } catch (err) {
         showToast(`初始化失敗：${err.message}`, 'error');
@@ -178,7 +191,7 @@ export default function App() {
       setUserProfile(profile);
       setDeptModal({ open: false, firstTime: false });
       if (!isAdmin) setFilterDept(department);
-      await loadInventoryItems(selectedYear, isAdmin, department);
+      await loadInventoryItems(selectedYear, isAdmin, user.email);
       showToast(`已設定所屬處室為「${department}」`, 'success');
     } catch (err) {
       showToast(`儲存失敗：${err.message}`, 'error');
@@ -187,24 +200,43 @@ export default function App() {
 
   const handleYearChange = async (year) => {
     setSelectedYear(year);
-    await loadInventoryItems(year, isAdmin, userProfile?.department);
+    await loadInventoryItems(year, isAdmin, user?.email);
   };
 
   const handleSaveItem = async (id, formData) => {
-    const payload = { ...formData, year: selectedYear, updatedBy: user.email };
+    // 非管理員強制鎖定寫入自己目前綁定的處室，防止竄改處室欄位
+    const safeDepartment = isAdmin
+      ? formData.department
+      : userProfile?.department || formData.department;
+
+    const payload = {
+      ...formData,
+      department: safeDepartment,
+      year: selectedYear,
+      updatedBy: user.email,
+    };
+
     try {
       if (id) {
-        await updateDoc(doc(db, 'inventories', id), { ...payload, updatedAt: serverTimestamp() });
+        const target = items.find((i) => i.id === id);
+        if (!isAdmin && target?.createdBy !== user.email) {
+          return showToast('權限不足：您只能編輯自己建立的盤點項目！', 'error');
+        }
+        await updateDoc(doc(db, 'inventories', id), {
+          ...payload,
+          updatedAt: serverTimestamp(),
+        });
       } else {
         await addDoc(collection(db, 'inventories'), {
           ...payload,
           createdBy: user.email,
+          createdByName: userProfile?.name || user.displayName,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
       }
       setItemModal({ open: false, item: null });
-      await loadInventoryItems(selectedYear, isAdmin, userProfile?.department);
+      await loadInventoryItems(selectedYear, isAdmin, user.email);
       showToast(id ? '已更新盤點項目！' : '已新增盤點項目！', 'success');
     } catch (err) {
       showToast(`儲存失敗：${err.message}`, 'error');
@@ -212,6 +244,9 @@ export default function App() {
   };
 
   const handleQuickConfirm = async (item) => {
+    if (!isAdmin && item.createdBy !== user.email) {
+      return showToast('權限不足：您只能確認自己建立的項目！', 'error');
+    }
     try {
       await updateDoc(doc(db, 'inventories', item.id), {
         reviewStatus: 'confirmed',
@@ -228,6 +263,9 @@ export default function App() {
   };
 
   const handleDeleteItem = (item) => {
+    if (!isAdmin && item.createdBy !== user.email) {
+      return showToast('權限不足：您只能刪除自己建立的項目！', 'error');
+    }
     setConfirmState({
       open: true,
       title: '刪除盤點項目',
@@ -260,8 +298,11 @@ export default function App() {
         for (let i = 0; i < activeDocs.length; i += 450) {
           const batch = writeBatch(db);
           activeDocs.slice(i, i + 450).forEach((srcDoc) => {
+            const srcData = srcDoc.data();
             batch.set(doc(collection(db, 'inventories')), {
-              ...srcDoc.data(),
+              ...srcData,
+              // 保留原本的建立者 createdBy，讓原填報人明年登入依然能看到並確認自己的項目
+              createdBy: srcData.createdBy || user.email,
               year: newYear,
               reviewStatus: 'pending',
               clonedFromYear: sourceYear,
@@ -283,7 +324,7 @@ export default function App() {
       setSystemConfig(nextCfg);
       setSelectedYear(newYear);
       setAdminModalOpen(false);
-      await loadInventoryItems(newYear, isAdmin, userProfile?.department);
+      await loadInventoryItems(newYear, isAdmin, user.email);
       showToast(
         sourceYear !== 'NONE'
           ? `已建立 ${newYear} 學年度並繼承 ${clonedCount} 筆資料！`
@@ -305,10 +346,18 @@ export default function App() {
     }
   };
 
-  // 統計與篩選結果
+  // 統計與篩選結果（一般同仁的 items 本身就只有自己建立的資料）
+  const scopedItems = useMemo(() => {
+    if (isAdmin) return items;
+    // 一般同仁若切換處室，預設只看自己在該處室建立的資料（也可在下拉選單切看自己全部項目）
+    return filterDept === 'ALL'
+      ? items
+      : items.filter((i) => i.department === filterDept);
+  }, [items, isAdmin, filterDept]);
+
   const activeItems = useMemo(
-    () => items.filter((i) => i.reviewStatus !== 'deprecated'),
-    [items]
+    () => scopedItems.filter((i) => i.reviewStatus !== 'deprecated'),
+    [scopedItems]
   );
   const confirmedCount = useMemo(
     () => activeItems.filter((i) => i.reviewStatus === 'confirmed').length,
@@ -318,22 +367,31 @@ export default function App() {
     ? Math.round((confirmedCount / activeItems.length) * 100)
     : 0;
 
+  // 管理員進度總覽使用的全校有效項目
+  const allSchoolActiveItems = useMemo(
+    () => items.filter((i) => i.reviewStatus !== 'deprecated'),
+    [items]
+  );
+
   const filteredItems = useMemo(() => {
     const kw = filterSearch.trim().toLowerCase();
     return items.filter((item) => {
+      // 雙重防護：非管理員絕不顯示非本人建立的資料
+      if (!isAdmin && item.createdBy !== user?.email) return false;
       if (filterDept !== 'ALL' && item.department !== filterDept) return false;
       if (filterStatus !== 'ALL' && item.reviewStatus !== filterStatus) return false;
       if (kw) {
         const text = [
           item.assetCode, item.department, item.unitSection,
           item.fileName, item.purpose, item.storageLocation,
+          item.createdBy, item.createdByName,
           ...(item.dataCategories || []),
         ].join(' ').toLowerCase();
         if (!text.includes(kw)) return false;
       }
       return true;
     });
-  }, [items, filterDept, filterStatus, filterSearch]);
+  }, [items, isAdmin, user, filterDept, filterStatus, filterSearch]);
 
   const sortedYears = useMemo(
     () => [...(systemConfig.availableYears || ['115'])].sort((a, b) =>
@@ -433,7 +491,7 @@ export default function App() {
                           isAdmin ? 'bg-brand-100 text-brand-800' : 'bg-slate-100 text-slate-600'
                         }`}
                       >
-                        {isAdmin ? '管理員' : '處室窗口'}
+                        {isAdmin ? '管理員' : '個人填報'}
                       </span>
                     </div>
                     <button
@@ -460,19 +518,29 @@ export default function App() {
 
           {/* 主內容區 */}
           <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
-            <div className="bg-rose-50/90 border border-rose-200 rounded-xl px-4 py-2.5 flex items-center gap-2 text-xs sm:text-sm text-rose-800">
-              <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
-              <span>
-                <strong>資安宣導：</strong>本清冊僅記錄個資檔案之「項目名稱與保管方式」，
-                <strong>嚴禁填寫真實學生或教職員之姓名、身分證字號、電話等個人資料</strong>。
-              </span>
+            <div className="bg-rose-50/90 border border-rose-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-rose-800">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
+                <span>
+                  <strong>資安宣導：</strong>本清冊僅記錄個資檔案之「項目名稱與保管方式」，
+                  <strong>嚴禁填寫真實學生或教職員之姓名、身分證字號、電話等個人資料</strong>。
+                </span>
+              </div>
+              {!isAdmin && (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold bg-white/80 text-brand-800 border border-brand-200 px-2.5 py-0.5 rounded-full">
+                  <UserCheck className="w-3.5 h-3.5 text-brand-700" />
+                  權限隔離：僅顯示您本人建立之資料
+                </span>
+              )}
             </div>
 
             {/* 統計卡片 */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
                 <div>
-                  <p className="text-xs font-medium text-slate-500">本年度盤點項目</p>
+                  <p className="text-xs font-medium text-slate-500">
+                    {isAdmin ? '全校盤點項目' : '我的盤點項目'}
+                  </p>
                   <p className="text-2xl font-bold text-slate-900 mt-1">{activeItems.length}</p>
                 </div>
                 <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
@@ -535,7 +603,7 @@ export default function App() {
                 {showProgress && (
                   <div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
                     {DEPARTMENTS.map((d) => {
-                      const dItems = activeItems.filter((i) => i.department === d.name);
+                      const dItems = allSchoolActiveItems.filter((i) => i.department === d.name);
                       const dConf = dItems.filter((i) => i.reviewStatus === 'confirmed').length;
                       const dPct = dItems.length ? Math.round((dConf / dItems.length) * 100) : 0;
                       const barColor = !dItems.length
@@ -571,10 +639,9 @@ export default function App() {
             <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5 flex-1">
                 <select
-                  disabled={!isAdmin}
                   value={filterDept}
                   onChange={(e) => setFilterDept(e.target.value)}
-                  className="min-w-[140px] bg-slate-50 border border-slate-200 text-slate-700 text-sm font-medium rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  className="min-w-[160px] bg-slate-50 border border-slate-200 text-slate-700 text-sm font-medium rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-brand-500"
                 >
                   {isAdmin ? (
                     <>
@@ -584,9 +651,12 @@ export default function App() {
                       ))}
                     </>
                   ) : (
-                    <option value={userProfile?.department || ''}>
-                      {userProfile?.department} (本處室)
-                    </option>
+                    <>
+                      <option value={userProfile?.department || ''}>
+                        {userProfile?.department}（僅我建立）
+                      </option>
+                      <option value="ALL">我建立的全部項目（跨處室調動）</option>
+                    </>
                   )}
                 </select>
 
@@ -618,7 +688,10 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     if (!filteredItems.length) return showToast('目前畫面上沒有可匯出的資料。', 'warning');
-                    exportInventoryToCsv(filteredItems, selectedYear, filterDept === 'ALL' ? '全校' : filterDept);
+                    const exportLabel = isAdmin
+                      ? filterDept === 'ALL' ? '全校' : filterDept
+                      : `${userProfile?.department || '個人'}_${user.displayName}`;
+                    exportInventoryToCsv(filteredItems, selectedYear, exportLabel);
                     showToast(`已匯出 ${filteredItems.length} 筆盤點資料！`, 'success');
                   }}
                   className="flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-sm font-semibold px-3.5 py-2 rounded-lg cursor-pointer"
@@ -647,7 +720,7 @@ export default function App() {
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase">
                       <th className="py-3.5 px-4 w-28">狀態 / 編號</th>
-                      <th className="py-3.5 px-4 w-36">保管單位</th>
+                      <th className="py-3.5 px-4 w-40">保管單位</th>
                       <th className="py-3.5 px-4 min-w-[220px]">個資檔案名稱 & 特定目的</th>
                       <th className="py-3.5 px-4 min-w-[200px]">個人資料類別</th>
                       <th className="py-3.5 px-4 min-w-[180px]">保存方式與年限</th>
@@ -691,6 +764,11 @@ export default function App() {
                             <td className="py-3.5 px-4">
                               <div className="font-bold text-slate-800">{item.department}</div>
                               <div className="text-xs text-slate-500 mt-0.5">{item.unitSection}</div>
+                              {isAdmin && item.createdBy && (
+                                <div className="text-[11px] text-brand-700 mt-1 font-mono bg-brand-50 inline-block px-1.5 py-0.5 rounded">
+                                  {item.createdByName || item.createdBy.split('@')[0]}
+                                </div>
+                              )}
                             </td>
                             <td className="py-3.5 px-4">
                               <div className="font-bold text-slate-900 leading-snug">
@@ -795,9 +873,9 @@ export default function App() {
                   <div className="w-14 h-14 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
                     <Inbox className="w-7 h-7" />
                   </div>
-                  <h3 className="text-base font-bold text-slate-700">目前沒有符合條件的盤點項目</h3>
+                  <h3 className="text-base font-bold text-slate-700">目前沒有您建立的盤點項目</h3>
                   <p className="text-xs text-slate-500 mt-1">
-                    您可以點擊右上角「新增個資項目」，或切換其他篩選條件查看。
+                    您可以點擊右上角「新增個資項目」開始填報，系統僅會顯示您個人新增的紀錄。
                   </p>
                 </div>
               )}
