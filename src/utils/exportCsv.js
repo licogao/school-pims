@@ -1,8 +1,27 @@
 export function exportInventoryToCsv(rows, selectedYear, deptLabel) {
   const headers = [
-    '學年度', '檢核狀態', '檔案編號', '保管處室', '組別/承辦業務',
-    '個資檔案名稱', '特定目的', '個人資料類別', '含特種敏感個資',
-    '約略筆數', '保存媒體', '存放地點與防護措施', '保存期限', '銷毀方式', '備註',
+    '學年度',
+    '檢核狀態',
+    '檔案編號',
+    '保管處室/單位',
+    '組別/承辦業務',
+    '填報人',
+    '個資檔案名稱',
+    '資料來源屬性',
+    '蒐集或衍生方法',
+    '蒐集依據(法規)',
+    '特定目的',
+    '個人資料類別',
+    '含特種敏感個資',
+    '內部傳送',
+    '外部傳送',
+    '資料利用與揭露',
+    '約略筆數',
+    '保存媒體',
+    '存放地點與防護措施',
+    '保存期限',
+    '銷毀方式',
+    '備註',
   ];
 
   const statusMap = {
@@ -22,12 +41,23 @@ export function exportInventoryToCsv(rows, selectedYear, deptLabel) {
         r.assetCode,
         r.department,
         r.unitSection,
+        r.createdByName || r.createdBy || '',
         r.fileName,
+        r.sourceType === 'derived' ? '衍生資料' : '原始資料',
+        r.sourceMethod || '',
+        r.legalBasis || '',
         r.purpose,
         (r.dataCategories || []).join('；'),
         r.hasSensitiveData ? '是（第6條特種個資）' : '否',
+        r.hasInternalTransfer ? `有：${r.internalTransferDetail || ''}` : '無',
+        r.hasExternalTransfer ? `有：${r.externalTransferDetail || ''}` : '無',
+        Array.isArray(r.utilizationMethods) && r.utilizationMethods.length > 0
+          ? r.utilizationMethods.join('；')
+          : '僅供校內原目的業務使用（不對外揭露）',
         r.dataCount || '',
-        Array.isArray(r.storageFormat) ? r.storageFormat.join('、') : r.storageFormat || '',
+        Array.isArray(r.storageFormat)
+          ? r.storageFormat.join('、')
+          : r.storageFormat || '',
         r.storageLocation,
         r.retentionPeriod,
         r.disposalMethod,

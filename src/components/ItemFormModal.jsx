@@ -1,12 +1,19 @@
 import { useState, useEffect } from 'react';
-import { FilePlus2, Pencil, X, AlertCircle, Save } from 'lucide-react';
+import { FilePlus2, Pencil, X, AlertCircle, Save, Share2, Scale } from 'lucide-react';
 import {
   DEPARTMENTS,
   PURPOSE_OPTIONS,
+  LEGAL_BASIS_OPTIONS,
+  COLLECTION_METHODS,
+  DERIVATION_METHODS,
   DATA_CATEGORIES,
+  UTILIZATION_OPTIONS,
   STORAGE_FORMATS,
   DATA_COUNT_OPTIONS,
 } from '../config/constants';
+
+const CUSTOM_VALUE = '__CUSTOM__';
+const PRESET_CATEGORY_CODES = DATA_CATEGORIES.map((c) => c.code);
 
 export default function ItemFormModal({
   isOpen,
@@ -24,9 +31,29 @@ export default function ItemFormModal({
     unitSection: '',
     assetCode: '',
     fileName: '',
-    purpose: PURPOSE_OPTIONS[0],
+    purposeSelect: PURPOSE_OPTIONS[0],
+    customPurpose: '',
+    // 資料來源二選一：'original' (原始+蒐集方法) | 'derived' (衍生+衍生方法)
+    sourceType: 'original',
+    sourceMethodSelect: COLLECTION_METHODS[0],
+    customSourceMethod: '',
+    // 蒐集依據（法規）
+    legalBasisSelect: LEGAL_BASIS_OPTIONS[0],
+    customLegalBasis: '',
+    // 個資類別
     dataCategories: [],
+    hasCustomCategory: false,
+    customCategoryText: '',
     hasSensitiveData: false,
+    // 內外部傳送與利用揭露
+    hasInternalTransfer: false,
+    internalTransferDetail: '',
+    hasExternalTransfer: false,
+    externalTransferDetail: '',
+    utilizationMethods: [UTILIZATION_OPTIONS[0]],
+    hasCustomUtilization: false,
+    customUtilizationText: '',
+    // 保存媒體與銷毀
     storageFormat: [],
     dataCount: DATA_COUNT_OPTIONS[0],
     storageLocation: '',
@@ -47,15 +74,60 @@ export default function ItemFormModal({
 
   useEffect(() => {
     if (!isOpen) return;
+
     if (editingItem) {
+      // 1. 解析特定目的
+      const savedPurpose = editingItem.purpose || PURPOSE_OPTIONS[0];
+      const isPresetPurpose = PURPOSE_OPTIONS.includes(savedPurpose);
+
+      // 2. 解析「原始／衍生」與對應方法
+      const savedSourceType = editingItem.sourceType === 'derived' ? 'derived' : 'original';
+      const methodPool = savedSourceType === 'derived' ? DERIVATION_METHODS : COLLECTION_METHODS;
+      const savedMethod = editingItem.sourceMethod || methodPool[0];
+      const isPresetMethod = methodPool.includes(savedMethod);
+
+      // 3. 解析蒐集依據（法規）
+      const savedLegal = editingItem.legalBasis || LEGAL_BASIS_OPTIONS[0];
+      const isPresetLegal = LEGAL_BASIS_OPTIONS.includes(savedLegal);
+
+      // 4. 解析個資類別
+      const savedCats = Array.isArray(editingItem.dataCategories)
+        ? editingItem.dataCategories
+        : [];
+      const presetCats = savedCats.filter((c) => PRESET_CATEGORY_CODES.includes(c));
+      const customCats = savedCats.filter((c) => !PRESET_CATEGORY_CODES.includes(c));
+
+      // 5. 解析資料利用／揭露
+      const savedUtils =
+        Array.isArray(editingItem.utilizationMethods) && editingItem.utilizationMethods.length > 0
+          ? editingItem.utilizationMethods
+          : [UTILIZATION_OPTIONS[0]];
+      const presetUtils = savedUtils.filter((u) => UTILIZATION_OPTIONS.includes(u));
+      const customUtils = savedUtils.filter((u) => !UTILIZATION_OPTIONS.includes(u));
+
       setForm({
         department: editingItem.department || defaultDept,
         unitSection: editingItem.unitSection || '',
         assetCode: editingItem.assetCode || '',
         fileName: editingItem.fileName || '',
-        purpose: editingItem.purpose || PURPOSE_OPTIONS[0],
-        dataCategories: editingItem.dataCategories || [],
+        purposeSelect: isPresetPurpose ? savedPurpose : CUSTOM_VALUE,
+        customPurpose: isPresetPurpose ? '' : savedPurpose,
+        sourceType: savedSourceType,
+        sourceMethodSelect: isPresetMethod ? savedMethod : CUSTOM_VALUE,
+        customSourceMethod: isPresetMethod ? '' : savedMethod,
+        legalBasisSelect: isPresetLegal ? savedLegal : CUSTOM_VALUE,
+        customLegalBasis: isPresetLegal ? '' : savedLegal,
+        dataCategories: presetCats,
+        hasCustomCategory: customCats.length > 0,
+        customCategoryText: customCats.join('、'),
         hasSensitiveData: Boolean(editingItem.hasSensitiveData),
+        hasInternalTransfer: Boolean(editingItem.hasInternalTransfer),
+        internalTransferDetail: editingItem.internalTransferDetail || '',
+        hasExternalTransfer: Boolean(editingItem.hasExternalTransfer),
+        externalTransferDetail: editingItem.externalTransferDetail || '',
+        utilizationMethods: presetUtils,
+        hasCustomUtilization: customUtils.length > 0,
+        customUtilizationText: customUtils.join('、'),
         storageFormat: Array.isArray(editingItem.storageFormat)
           ? editingItem.storageFormat
           : [],
@@ -73,9 +145,24 @@ export default function ItemFormModal({
         unitSection: '',
         assetCode: generateCode(targetDept),
         fileName: '',
-        purpose: PURPOSE_OPTIONS[0],
+        purposeSelect: PURPOSE_OPTIONS[0],
+        customPurpose: '',
+        sourceType: 'original',
+        sourceMethodSelect: COLLECTION_METHODS[0],
+        customSourceMethod: '',
+        legalBasisSelect: LEGAL_BASIS_OPTIONS[0],
+        customLegalBasis: '',
         dataCategories: [],
+        hasCustomCategory: false,
+        customCategoryText: '',
         hasSensitiveData: false,
+        hasInternalTransfer: false,
+        internalTransferDetail: '',
+        hasExternalTransfer: false,
+        externalTransferDetail: '',
+        utilizationMethods: [UTILIZATION_OPTIONS[0]],
+        hasCustomUtilization: false,
+        customUtilizationText: '',
         storageFormat: [],
         dataCount: DATA_COUNT_OPTIONS[0],
         storageLocation: '',
@@ -88,6 +175,17 @@ export default function ItemFormModal({
   }, [isOpen, editingItem, defaultDept]);
 
   if (!isOpen) return null;
+
+  // 切換「原始／衍生」時，自動將方法重設為該類別的第一個預設選項
+  const handleSourceTypeChange = (nextType) => {
+    setForm((prev) => ({
+      ...prev,
+      sourceType: nextType,
+      sourceMethodSelect:
+        nextType === 'derived' ? DERIVATION_METHODS[0] : COLLECTION_METHODS[0],
+      customSourceMethod: '',
+    }));
+  };
 
   const toggleCategory = (cat) => {
     setForm((prev) => {
@@ -103,6 +201,15 @@ export default function ItemFormModal({
     });
   };
 
+  const toggleUtilization = (opt) => {
+    setForm((prev) => ({
+      ...prev,
+      utilizationMethods: prev.utilizationMethods.includes(opt)
+        ? prev.utilizationMethods.filter((u) => u !== opt)
+        : [...prev.utilizationMethods, opt],
+    }));
+  };
+
   const toggleFormat = (fmt) => {
     setForm((prev) => ({
       ...prev,
@@ -112,30 +219,117 @@ export default function ItemFormModal({
     }));
   };
 
+  const splitCustomText = (text) =>
+    text
+      .split(/[、,，;；]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.dataCategories.length) {
-      return showToast('請至少勾選一項「包含之個人資料類別」！', 'warning');
+
+    // 1. 驗證特定目的
+    const finalPurpose =
+      form.purposeSelect === CUSTOM_VALUE ? form.customPurpose.trim() : form.purposeSelect;
+    if (!finalPurpose) {
+      return showToast('請填寫自訂之「蒐集特定目的」代號或說明！', 'warning');
     }
+
+    // 2. 驗證資料來源方法（蒐集方法／衍生方法二選一）
+    const finalSourceMethod =
+      form.sourceMethodSelect === CUSTOM_VALUE
+        ? form.customSourceMethod.trim()
+        : form.sourceMethodSelect;
+    if (!finalSourceMethod) {
+      return showToast(
+        form.sourceType === 'original' ? '請填寫「蒐集方法」說明！' : '請填寫「衍生方法」說明！',
+        'warning'
+      );
+    }
+
+    // 3. 驗證蒐集依據（法規）
+    const finalLegalBasis =
+      form.legalBasisSelect === CUSTOM_VALUE
+        ? form.customLegalBasis.trim()
+        : form.legalBasisSelect;
+    if (!finalLegalBasis) {
+      return showToast('請填寫自訂之「蒐集依據（法規名稱）」！', 'warning');
+    }
+
+    // 4. 驗證個資類別
+    const customCatList = form.hasCustomCategory
+      ? splitCustomText(form.customCategoryText)
+      : [];
+    if (form.hasCustomCategory && customCatList.length === 0) {
+      return showToast('您勾選了其他個資類別，請輸入具體代號或內容！', 'warning');
+    }
+    const finalCategories = [...new Set([...form.dataCategories, ...customCatList])];
+    if (!finalCategories.length) {
+      return showToast('請至少勾選或填寫一項「包含之個人資料類別」！', 'warning');
+    }
+
+    // 5. 驗證內部／外部傳送
+    if (form.hasInternalTransfer && !form.internalTransferDetail.trim()) {
+      return showToast('請說明「內部傳送」之對象與方式！', 'warning');
+    }
+    if (form.hasExternalTransfer && !form.externalTransferDetail.trim()) {
+      return showToast('請說明「外部傳送」之對象與方式！', 'warning');
+    }
+
+    // 6. 驗證資料利用／揭露
+    const customUtilList = form.hasCustomUtilization
+      ? splitCustomText(form.customUtilizationText)
+      : [];
+    if (form.hasCustomUtilization && customUtilList.length === 0) {
+      return showToast('您勾選了其他利用／揭露方式，請輸入說明內容！', 'warning');
+    }
+    const finalUtilizations = [...new Set([...form.utilizationMethods, ...customUtilList])];
+    if (!finalUtilizations.length) {
+      return showToast('請至少勾選一項「資料利用／揭露方式」！', 'warning');
+    }
+
+    // 7. 驗證保存媒體
     if (!form.storageFormat.length) {
       return showToast('請至少勾選一項「保存媒體」！', 'warning');
     }
+
     setSaving(true);
     try {
       await onSave(editingItem?.id || null, {
-        ...form,
+        department: form.department,
         unitSection: form.unitSection.trim(),
         assetCode: form.assetCode.trim(),
         fileName: form.fileName.trim(),
+        purpose: finalPurpose,
+        sourceType: form.sourceType,
+        sourceMethod: finalSourceMethod,
+        legalBasis: finalLegalBasis,
+        dataCategories: finalCategories,
+        hasSensitiveData: form.hasSensitiveData,
+        hasInternalTransfer: form.hasInternalTransfer,
+        internalTransferDetail: form.hasInternalTransfer
+          ? form.internalTransferDetail.trim()
+          : '',
+        hasExternalTransfer: form.hasExternalTransfer,
+        externalTransferDetail: form.hasExternalTransfer
+          ? form.externalTransferDetail.trim()
+          : '',
+        utilizationMethods: finalUtilizations,
+        storageFormat: form.storageFormat,
+        dataCount: form.dataCount,
         storageLocation: form.storageLocation.trim(),
         retentionPeriod: form.retentionPeriod.trim(),
         disposalMethod: form.disposalMethod.trim(),
+        reviewStatus: form.reviewStatus,
         notes: form.notes.trim(),
       });
     } finally {
       setSaving(false);
     }
   };
+
+  const currentMethodOptions =
+    form.sourceType === 'derived' ? DERIVATION_METHODS : COLLECTION_METHODS;
 
   return (
     <div className="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
@@ -170,10 +364,11 @@ export default function ItemFormModal({
             </span>
           </div>
 
+          {/* 區塊 1：基本識別與特定目的 */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                保管處室 <span className="text-rose-500">*</span>
+                保管處室／單位 <span className="text-rose-500">*</span>
               </label>
               <select
                 required
@@ -203,7 +398,7 @@ export default function ItemFormModal({
                 required
                 value={form.unitSection}
                 onChange={(e) => setForm({ ...form, unitSection: e.target.value })}
-                placeholder="例如：註冊組、文書組"
+                placeholder="例如：註冊組、系統管理"
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
@@ -216,7 +411,7 @@ export default function ItemFormModal({
                 required
                 value={form.assetCode}
                 onChange={(e) => setForm({ ...form, assetCode: e.target.value })}
-                placeholder="例如：ACA-001"
+                placeholder="例如：INF-001"
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
@@ -242,20 +437,141 @@ export default function ItemFormModal({
               </label>
               <select
                 required
-                value={form.purpose}
-                onChange={(e) => setForm({ ...form, purpose: e.target.value })}
+                value={form.purposeSelect}
+                onChange={(e) => setForm({ ...form, purposeSelect: e.target.value })}
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
               >
                 {PURPOSE_OPTIONS.map((p) => (
                   <option key={p} value={p}>{p}</option>
                 ))}
+                <option value={CUSTOM_VALUE}>
+                  ✏️ 其他未列出之特定目的（手動輸入代號／說明）
+                </option>
               </select>
+              {form.purposeSelect === CUSTOM_VALUE && (
+                <input
+                  type="text"
+                  required
+                  value={form.customPurpose}
+                  onChange={(e) => setForm({ ...form, customPurpose: e.target.value })}
+                  placeholder="請輸入法務部特定目的代號或業務說明（例：120 稅務行政）"
+                  className="mt-2 w-full border border-brand-400 bg-brand-50/30 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+              )}
             </div>
           </div>
 
+          {/* 區塊 2：資料來源（原始+蒐集方法 ／ 衍生+衍生方法 二選一）＆ 蒐集依據（法規） */}
+          <div className="border border-indigo-200/80 rounded-xl p-4 bg-indigo-50/30 space-y-4">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-950">
+              <Scale className="w-4 h-4 text-indigo-700" />
+              <span>資料來源方式（原始／衍生二選一）與蒐集法規依據</span>
+            </div>
+
+            <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-bold text-slate-700">
+                  資料來源屬性（二選一） <span className="text-rose-500">*</span>
+                </label>
+                <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => handleSourceTypeChange('original')}
+                    className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                      form.sourceType === 'original'
+                        ? 'bg-brand-700 text-white shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    📥 原始資料（填寫蒐集方法）
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSourceTypeChange('derived')}
+                    className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all cursor-pointer ${
+                      form.sourceType === 'derived'
+                        ? 'bg-indigo-700 text-white shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    ⚙️ 衍生資料（填寫衍生方法）
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  {form.sourceType === 'original'
+                    ? '蒐集方法（如何取得原始個資）'
+                    : '衍生方法（如何由既有資料加工／統計產生）'}{' '}
+                  <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  required
+                  value={form.sourceMethodSelect}
+                  onChange={(e) => setForm({ ...form, sourceMethodSelect: e.target.value })}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+                >
+                  {currentMethodOptions.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                  <option value={CUSTOM_VALUE}>
+                    ✏️ 其他{form.sourceType === 'original' ? '蒐集方法' : '衍生方法'}（手動輸入說明）
+                  </option>
+                </select>
+
+                {form.sourceMethodSelect === CUSTOM_VALUE && (
+                  <input
+                    type="text"
+                    required
+                    value={form.customSourceMethod}
+                    onChange={(e) => setForm({ ...form, customSourceMethod: e.target.value })}
+                    placeholder={
+                      form.sourceType === 'original'
+                        ? '請輸入具體蒐集方法（例：紙本公文來函提供、電話訪談紀錄）'
+                        : '請輸入具體衍生方法（例：跨處室名單比對後產出清冊）'
+                    }
+                    className="mt-2 w-full border border-brand-400 bg-brand-50/30 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* 蒐集依據（法規） */}
+            <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-2">
+              <label className="block text-xs font-bold text-slate-700">
+                蒐集依據（法規／合法性依據） <span className="text-rose-500">*</span>
+              </label>
+              <select
+                required
+                value={form.legalBasisSelect}
+                onChange={(e) => setForm({ ...form, legalBasisSelect: e.target.value })}
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+              >
+                {LEGAL_BASIS_OPTIONS.map((law) => (
+                  <option key={law} value={law}>{law}</option>
+                ))}
+                <option value={CUSTOM_VALUE}>
+                  ✏️ 其他法規或依據（手動輸入具體法規名稱）
+                </option>
+              </select>
+              {form.legalBasisSelect === CUSTOM_VALUE && (
+                <input
+                  type="text"
+                  required
+                  value={form.customLegalBasis}
+                  onChange={(e) => setForm({ ...form, customLegalBasis: e.target.value })}
+                  placeholder="請輸入具體法規名稱與條文（例：學生輔導法第19條、傳染病防治法）"
+                  className="w-full border border-indigo-400 bg-indigo-50/30 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+              )}
+            </div>
+          </div>
+
+          {/* 區塊 3：個人資料類別（含自訂輸入） */}
           <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3">
             <label className="block text-xs font-bold text-slate-800">
-              包含之個人資料類別（可複選，系統自動對應法務部代號） <span className="text-rose-500">*</span>
+              包含之個人資料類別（可複選，未列出者可於下方手動補充） <span className="text-rose-500">*</span>
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {DATA_CATEGORIES.map((cat) => (
@@ -280,6 +596,36 @@ export default function ItemFormModal({
                 </label>
               ))}
             </div>
+
+            <div className="bg-white border border-dashed border-slate-300 rounded-lg p-3 space-y-2">
+              <label className="flex items-center gap-2 text-xs font-bold text-brand-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.hasCustomCategory}
+                  onChange={(e) =>
+                    setForm({ ...form, hasCustomCategory: e.target.checked })
+                  }
+                  className="rounded text-brand-600 focus:ring-brand-500"
+                />
+                <span>✏️ 包含其他未列出之個資類別（手動輸入代號或白話內容）</span>
+              </label>
+              {form.hasCustomCategory && (
+                <input
+                  type="text"
+                  value={form.customCategoryText}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      hasCustomCategory: true,
+                      customCategoryText: e.target.value,
+                    })
+                  }
+                  placeholder="例如：C038 職業、車牌號碼（若有多項請用頓號「、」分隔）"
+                  className="w-full border border-brand-300 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+              )}
+            </div>
+
             <div className="pt-2 border-t border-slate-200 flex items-start gap-2.5">
               <input
                 id="item-sensitive"
@@ -295,6 +641,148 @@ export default function ItemFormModal({
             </div>
           </div>
 
+          {/* 區塊 4：內部傳送、外部傳送與資料利用／揭露 */}
+          <div className="border border-brand-200/80 rounded-xl p-4 bg-brand-50/30 space-y-4">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-brand-900">
+              <Share2 className="w-4 h-4 text-brand-700" />
+              <span>資料傳送範圍與利用／揭露方式</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* 內部傳送 */}
+              <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
+                <label className="block text-xs font-bold text-slate-700">
+                  是否內部傳送（校內跨單位／人員） <span className="text-rose-500">*</span>
+                </label>
+                <div className="flex items-center gap-4 text-xs">
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium text-slate-700">
+                    <input
+                      type="radio"
+                      name="internalTransfer"
+                      checked={!form.hasInternalTransfer}
+                      onChange={() => setForm({ ...form, hasInternalTransfer: false })}
+                      className="text-brand-600"
+                    />
+                    無內部傳送
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium text-brand-800">
+                    <input
+                      type="radio"
+                      name="internalTransfer"
+                      checked={form.hasInternalTransfer}
+                      onChange={() => setForm({ ...form, hasInternalTransfer: true })}
+                      className="text-brand-600"
+                    />
+                    有內部傳送
+                  </label>
+                </div>
+                {form.hasInternalTransfer && (
+                  <input
+                    type="text"
+                    required
+                    value={form.internalTransferDetail}
+                    onChange={(e) =>
+                      setForm({ ...form, internalTransferDetail: e.target.value })
+                    }
+                    placeholder="請填寫校內對象與方式（例：會辦學務處、授權導師查閱）"
+                    className="w-full border border-brand-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                )}
+              </div>
+
+              {/* 外部傳送 */}
+              <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
+                <label className="block text-xs font-bold text-slate-700">
+                  是否外部傳送（校外機關／廠商） <span className="text-rose-500">*</span>
+                </label>
+                <div className="flex items-center gap-4 text-xs">
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium text-slate-700">
+                    <input
+                      type="radio"
+                      name="externalTransfer"
+                      checked={!form.hasExternalTransfer}
+                      onChange={() => setForm({ ...form, hasExternalTransfer: false })}
+                      className="text-brand-600"
+                    />
+                    無外部傳送
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer font-medium text-amber-800">
+                    <input
+                      type="radio"
+                      name="externalTransfer"
+                      checked={form.hasExternalTransfer}
+                      onChange={() => setForm({ ...form, hasExternalTransfer: true })}
+                      className="text-brand-600"
+                    />
+                    有外部傳送
+                  </label>
+                </div>
+                {form.hasExternalTransfer && (
+                  <input
+                    type="text"
+                    required
+                    value={form.externalTransferDetail}
+                    onChange={(e) =>
+                      setForm({ ...form, externalTransferDetail: e.target.value })
+                    }
+                    placeholder="請填寫校外對象與方式（例：上傳國教署、提供團保廠商）"
+                    className="w-full border border-amber-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* 資料利用／揭露方式 */}
+            <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
+              <label className="block text-xs font-bold text-slate-700">
+                資料利用／揭露方式（可複選） <span className="text-rose-500">*</span>
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {UTILIZATION_OPTIONS.map((opt) => (
+                  <label
+                    key={opt}
+                    className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer hover:text-brand-800"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={form.utilizationMethods.includes(opt)}
+                      onChange={() => toggleUtilization(opt)}
+                      className="rounded text-brand-600"
+                    />
+                    <span>{opt}</span>
+                  </label>
+                ))}
+                <label className="flex items-center gap-2 text-xs font-semibold text-brand-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.hasCustomUtilization}
+                    onChange={(e) =>
+                      setForm({ ...form, hasCustomUtilization: e.target.checked })
+                    }
+                    className="rounded text-brand-600"
+                  />
+                  <span>✏️ 其他利用／揭露說明</span>
+                </label>
+              </div>
+              {form.hasCustomUtilization && (
+                <input
+                  type="text"
+                  value={form.customUtilizationText}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      hasCustomUtilization: true,
+                      customUtilizationText: e.target.value,
+                    })
+                  }
+                  placeholder="請說明其他資料利用或對外揭露方式..."
+                  className="w-full border border-brand-300 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+                />
+              )}
+            </div>
+          </div>
+
+          {/* 區塊 5：保存媒體與銷毀 */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -387,7 +875,7 @@ export default function ItemFormModal({
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              備註（如委外廠商、廢止原因等）
+              備註（如委外廠商名稱、廢止原因等）
             </label>
             <textarea
               rows="2"

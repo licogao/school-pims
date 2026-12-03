@@ -12,13 +12,15 @@ import {
 } from 'lucide-react';
 
 import { auth, db, googleProvider } from './services/firebase';
-import { ALLOWED_DOMAIN, ADMIN_EMAILS, DEPARTMENTS } from './config/constants';
+import { ALLOWED_DOMAIN, ADMIN_EMAILS, DEPARTMENTS, DATA_CATEGORIES } from './config/constants';
 import { exportInventoryToCsv } from './utils/exportCsv';
 import LoginView from './components/LoginView';
 import DeptBindModal from './components/DeptBindModal';
 import ItemFormModal from './components/ItemFormModal';
 import AdminModal from './components/AdminModal';
 import ConfirmModal from './components/ConfirmModal';
+
+const PRESET_CODES = new Set(DATA_CATEGORIES.map((c) => c.code));
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -53,7 +55,7 @@ export default function App() {
   });
 
   const isAdmin = useMemo(
-    () => Boolean(user && ADMIN_EMAILS.includes(user.email.toLowerCase())),
+    () => Boolean(user && ADMIN_EMAILS.map((e) => e.toLowerCase()).includes(user.email.toLowerCase())),
     [user]
   );
   const isYearLocked = (systemConfig.lockedYears || []).includes(selectedYear);
@@ -66,7 +68,7 @@ export default function App() {
     }, 3600);
   }, []);
 
-  // ★ 核心權限查詢：管理員撈全校該年度；一般同仁嚴格只撈「createdBy == 自己信箱」的資料
+  // 管理員撈全校；一般同仁嚴格只撈「createdBy == 自己信箱」
   const loadInventoryItems = useCallback(
     async (year, adminFlag, userEmail) => {
       if (!userEmail) return;
@@ -101,7 +103,6 @@ export default function App() {
     [showToast]
   );
 
-  // 監聽登入狀態
   useEffect(() => {
     return onAuthStateChanged(auth, async (fbUser) => {
       if (!fbUser) {
@@ -112,7 +113,6 @@ export default function App() {
         return;
       }
 
-      // 保留原始信箱字串以完全對齊 Firebase Auth Token，另用小寫檢查網域與管理員
       const rawEmail = fbUser.email || '';
       const lowerEmail = rawEmail.toLowerCase();
       const adminFlag = ADMIN_EMAILS.map((e) => e.toLowerCase()).includes(lowerEmail);
@@ -192,7 +192,7 @@ export default function App() {
       setDeptModal({ open: false, firstTime: false });
       if (!isAdmin) setFilterDept(department);
       await loadInventoryItems(selectedYear, isAdmin, user.email);
-      showToast(`已設定所屬處室為「${department}」`, 'success');
+      showToast(`已設定所屬單位為「${department}」`, 'success');
     } catch (err) {
       showToast(`儲存失敗：${err.message}`, 'error');
     }
@@ -204,7 +204,6 @@ export default function App() {
   };
 
   const handleSaveItem = async (id, formData) => {
-    // 非管理員強制鎖定寫入自己目前綁定的處室，防止竄改處室欄位
     const safeDepartment = isAdmin
       ? formData.department
       : userProfile?.department || formData.department;
@@ -301,7 +300,6 @@ export default function App() {
             const srcData = srcDoc.data();
             batch.set(doc(collection(db, 'inventories')), {
               ...srcData,
-              // 保留原本的建立者 createdBy，讓原填報人明年登入依然能看到並確認自己的項目
               createdBy: srcData.createdBy || user.email,
               year: newYear,
               reviewStatus: 'pending',
@@ -346,10 +344,8 @@ export default function App() {
     }
   };
 
-  // 統計與篩選結果（一般同仁的 items 本身就只有自己建立的資料）
   const scopedItems = useMemo(() => {
     if (isAdmin) return items;
-    // 一般同仁若切換處室，預設只看自己在該處室建立的資料（也可在下拉選單切看自己全部項目）
     return filterDept === 'ALL'
       ? items
       : items.filter((i) => i.department === filterDept);
@@ -367,7 +363,6 @@ export default function App() {
     ? Math.round((confirmedCount / activeItems.length) * 100)
     : 0;
 
-  // 管理員進度總覽使用的全校有效項目
   const allSchoolActiveItems = useMemo(
     () => items.filter((i) => i.reviewStatus !== 'deprecated'),
     [items]
@@ -376,17 +371,28 @@ export default function App() {
   const filteredItems = useMemo(() => {
     const kw = filterSearch.trim().toLowerCase();
     return items.filter((item) => {
-      // 雙重防護：非管理員絕不顯示非本人建立的資料
       if (!isAdmin && item.createdBy !== user?.email) return false;
       if (filterDept !== 'ALL' && item.department !== filterDept) return false;
       if (filterStatus !== 'ALL' && item.reviewStatus !== filterStatus) return false;
       if (kw) {
         const text = [
-          item.assetCode, item.department, item.unitSection,
-          item.fileName, item.purpose, item.storageLocation,
-          item.createdBy, item.createdByName,
+          item.assetCode,
+          item.department,
+          item.unitSection,
+          item.fileName,
+          item.purpose,
+          item.sourceMethod,
+          item.legalBasis,
+          item.storageLocation,
+          item.internalTransferDetail,
+          item.externalTransferDetail,
+          item.createdBy,
+          item.createdByName,
           ...(item.dataCategories || []),
-        ].join(' ').toLowerCase();
+          ...(item.utilizationMethods || []),
+        ]
+          .join(' ')
+          .toLowerCase();
         if (!text.includes(kw)) return false;
       }
       return true;
@@ -394,9 +400,10 @@ export default function App() {
   }, [items, isAdmin, user, filterDept, filterStatus, filterSearch]);
 
   const sortedYears = useMemo(
-    () => [...(systemConfig.availableYears || ['115'])].sort((a, b) =>
-      b.localeCompare(a, undefined, { numeric: true })
-    ),
+    () =>
+      [...(systemConfig.availableYears || ['115'])].sort((a, b) =>
+        b.localeCompare(a, undefined, { numeric: true })
+      ),
     [systemConfig.availableYears]
   );
 
@@ -419,9 +426,14 @@ export default function App() {
             warning: 'bg-amber-600 text-white border-amber-700',
             info: 'bg-slate-800 text-white border-slate-900',
           };
-          const Icon = { success: CheckCircle, error: XCircle, warning: AlertTriangle, info: Info }[t.type] || Info;
+          const Icon =
+            { success: CheckCircle, error: XCircle, warning: AlertTriangle, info: Info }[t.type] ||
+            Info;
           return (
-            <div key={t.id} className={`pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium ${styles[t.type]}`}>
+            <div
+              key={t.id}
+              className={`pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium ${styles[t.type]}`}
+            >
               <Icon className="w-4 h-4 shrink-0" />
               <span>{t.message}</span>
             </div>
@@ -499,7 +511,7 @@ export default function App() {
                       onClick={() => setDeptModal({ open: true, firstTime: false })}
                       className="text-xs text-slate-500 hover:text-brand-700 flex items-center justify-end gap-1 ml-auto cursor-pointer"
                     >
-                      <span>{userProfile?.department || '未設定處室'}</span>
+                      <span>{userProfile?.department || '未設定單位'}</span>
                       <Edit2 className="w-3 h-3" />
                     </button>
                   </div>
@@ -585,7 +597,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* 管理員：各處室進度總覽 */}
+            {/* 管理員：各處室／單位進度總覽（11 單位） */}
             {isAdmin && (
               <div className="bg-white rounded-xl border border-slate-200/80 shadow-sm overflow-hidden">
                 <div
@@ -594,14 +606,14 @@ export default function App() {
                 >
                   <div className="flex items-center gap-2 font-bold text-slate-800 text-sm">
                     <BarChart3 className="w-4 h-4 text-brand-700" />
-                    <span>全校各處室盤點進度總覽（管理員專用）</span>
+                    <span>全校各處室／單位盤點進度總覽（管理員專用）</span>
                   </div>
                   <ChevronDown
                     className={`w-4 h-4 text-slate-500 transition-transform ${showProgress ? '' : 'rotate-180'}`}
                   />
                 </div>
                 {showProgress && (
-                  <div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+                  <div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
                     {DEPARTMENTS.map((d) => {
                       const dItems = allSchoolActiveItems.filter((i) => i.department === d.name);
                       const dConf = dItems.filter((i) => i.reviewStatus === 'confirmed').length;
@@ -645,7 +657,7 @@ export default function App() {
                 >
                   {isAdmin ? (
                     <>
-                      <option value="ALL">全校各處室 (全部)</option>
+                      <option value="ALL">全校各單位 (全部)</option>
                       {DEPARTMENTS.map((d) => (
                         <option key={d.name} value={d.name}>{d.name}</option>
                       ))}
@@ -655,7 +667,7 @@ export default function App() {
                       <option value={userProfile?.department || ''}>
                         {userProfile?.department}（僅我建立）
                       </option>
-                      <option value="ALL">我建立的全部項目（跨處室調動）</option>
+                      <option value="ALL">我建立的全部項目（跨單位調動）</option>
                     </>
                   )}
                 </select>
@@ -677,7 +689,7 @@ export default function App() {
                     type="text"
                     value={filterSearch}
                     onChange={(e) => setFilterSearch(e.target.value)}
-                    placeholder="搜尋檔案名稱、編號、組別或存放地點..."
+                    placeholder="搜尋檔案名稱、編號、法規依據或存放地點..."
                     className="w-full bg-slate-50 border border-slate-200 text-sm rounded-lg pl-9 pr-3 py-2 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
                   />
                 </div>
@@ -720,11 +732,11 @@ export default function App() {
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase">
                       <th className="py-3.5 px-4 w-28">狀態 / 編號</th>
-                      <th className="py-3.5 px-4 w-40">保管單位</th>
-                      <th className="py-3.5 px-4 min-w-[220px]">個資檔案名稱 & 特定目的</th>
-                      <th className="py-3.5 px-4 min-w-[200px]">個人資料類別</th>
-                      <th className="py-3.5 px-4 min-w-[180px]">保存方式與年限</th>
-                      <th className="py-3.5 px-4 text-right w-44">操作</th>
+                      <th className="py-3.5 px-4 w-36">保管單位</th>
+                      <th className="py-3.5 px-4 min-w-[240px]">檔案名稱、來源與法規依據</th>
+                      <th className="py-3.5 px-4 min-w-[190px]">個人資料類別</th>
+                      <th className="py-3.5 px-4 min-w-[240px]">保存、傳送與利用揭露</th>
+                      <th className="py-3.5 px-4 text-right w-40">操作</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
@@ -734,11 +746,19 @@ export default function App() {
                         const formats = Array.isArray(item.storageFormat)
                           ? item.storageFormat.join('、')
                           : item.storageFormat || '';
+                        const utilText =
+                          Array.isArray(item.utilizationMethods) && item.utilizationMethods.length > 0
+                            ? item.utilizationMethods.join('；')
+                            : '僅供校內原目的業務使用';
+                        const isDerived = item.sourceType === 'derived';
+
                         return (
                           <tr
                             key={item.id}
                             className={`${
-                              item.reviewStatus === 'deprecated' ? 'opacity-60 bg-slate-50/70' : 'hover:bg-slate-50/80'
+                              item.reviewStatus === 'deprecated'
+                                ? 'opacity-60 bg-slate-50/70'
+                                : 'hover:bg-slate-50/80'
                             } align-top`}
                           >
                             <td className="py-3.5 px-4 whitespace-nowrap">
@@ -761,6 +781,7 @@ export default function App() {
                                 {item.assetCode}
                               </div>
                             </td>
+
                             <td className="py-3.5 px-4">
                               <div className="font-bold text-slate-800">{item.department}</div>
                               <div className="text-xs text-slate-500 mt-0.5">{item.unitSection}</div>
@@ -770,7 +791,8 @@ export default function App() {
                                 </div>
                               )}
                             </td>
-                            <td className="py-3.5 px-4">
+
+                            <td className="py-3.5 px-4 space-y-1">
                               <div className="font-bold text-slate-900 leading-snug">
                                 {item.fileName}
                                 {item.hasSensitiveData && (
@@ -779,30 +801,81 @@ export default function App() {
                                   </span>
                                 )}
                               </div>
-                              <div className="text-xs text-brand-700 mt-1">{item.purpose}</div>
+                              <div className="text-xs text-brand-700 font-medium">{item.purpose}</div>
+                              {item.sourceMethod && (
+                                <div className="text-xs text-slate-600 flex items-start gap-1.5 pt-0.5">
+                                  <span
+                                    className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                      isDerived
+                                        ? 'bg-indigo-100 text-indigo-800'
+                                        : 'bg-teal-100 text-teal-800'
+                                    }`}
+                                  >
+                                    {isDerived ? '衍生' : '原始'}
+                                  </span>
+                                  <span>{item.sourceMethod}</span>
+                                </div>
+                              )}
+                              {item.legalBasis && (
+                                <div className="text-[11px] text-slate-500">
+                                  <span className="font-semibold text-slate-600">依據：</span>
+                                  {item.legalBasis}
+                                </div>
+                              )}
                               {item.notes && (
                                 <div className="text-[11px] text-slate-500 mt-1 bg-slate-100/80 px-2 py-1 rounded">
                                   備註：{item.notes}
                                 </div>
                               )}
                             </td>
+
                             <td className="py-3.5 px-4">
                               <div className="flex flex-wrap">
-                                {(item.dataCategories || []).map((c) => (
-                                  <span
-                                    key={c}
-                                    className={`inline-block text-[11px] font-medium px-1.5 py-0.5 rounded mr-1 mb-1 ${
-                                      c.startsWith('C111')
-                                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                        : 'bg-slate-100 text-slate-700'
-                                    }`}
-                                  >
-                                    {c}
-                                  </span>
-                                ))}
+                                {(item.dataCategories || []).map((c) => {
+                                  const isCustom = !PRESET_CODES.has(c);
+                                  return (
+                                    <span
+                                      key={c}
+                                      className={`inline-block text-[11px] font-medium px-1.5 py-0.5 rounded mr-1 mb-1 ${
+                                        c.startsWith('C111')
+                                          ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                          : isCustom
+                                          ? 'bg-teal-50 text-brand-800 border border-teal-200'
+                                          : 'bg-slate-100 text-slate-700'
+                                      }`}
+                                    >
+                                      {c}
+                                    </span>
+                                  );
+                                })}
                               </div>
                             </td>
+
                             <td className="py-3.5 px-4 text-xs text-slate-600 space-y-1">
+                              <div className="flex flex-wrap gap-1 mb-1">
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[11px] font-semibold ${
+                                    item.hasInternalTransfer
+                                      ? 'bg-sky-50 text-sky-800 border border-sky-200'
+                                      : 'bg-slate-100 text-slate-500'
+                                  }`}
+                                >
+                                  內部傳送：{item.hasInternalTransfer ? item.internalTransferDetail || '有' : '無'}
+                                </span>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[11px] font-semibold ${
+                                    item.hasExternalTransfer
+                                      ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                      : 'bg-slate-100 text-slate-500'
+                                  }`}
+                                >
+                                  外部傳送：{item.hasExternalTransfer ? item.externalTransferDetail || '有' : '無'}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="font-semibold text-slate-700">利用揭露：</span>
+                                {utilText}
+                              </div>
                               <div>
                                 <span className="font-semibold text-slate-700">媒體：</span>
                                 {formats} <span className="text-slate-400">({item.dataCount || '-'})</span>
@@ -818,6 +891,7 @@ export default function App() {
                                 {item.disposalMethod}
                               </div>
                             </td>
+
                             <td className="py-3.5 px-4 text-right whitespace-nowrap">
                               {readonly ? (
                                 <span className="text-xs text-slate-400">已封存唯讀</span>
