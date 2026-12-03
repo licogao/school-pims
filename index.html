@@ -1,0 +1,1913 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>長榮女中｜校園個人資料盤點管理系統 (PIMS)</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#f0fdfa',
+              100: '#ccfbf1',
+              200: '#99f6e4',
+              500: '#14b8a6',
+              600: '#0d9488',
+              700: '#0f766e',
+              800: '#115e59',
+              900: '#134e4a',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Noto Sans TC', sans-serif; }
+    /* 自訂捲軸樣式 */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    .modal-backdrop { background-color: rgba(15, 23, 42, 0.55); backdrop-filter: blur(2px); }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- ===================================================================== -->
+  <!-- Toast 通知容器 (取代 alert)                                           -->
+  <!-- ===================================================================== -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-md pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- 登入畫面 (未登入時顯示)                                               -->
+  <!-- ===================================================================== -->
+  <div id="login-view" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-100 via-teal-50/40 to-slate-100">
+    <div class="bg-white w-full max-w-lg rounded-2xl shadow-xl border border-slate-200/80 overflow-hidden fade-in">
+      <!-- 頂部校名視覺區 -->
+      <div class="bg-brand-800 px-8 py-7 text-white relative overflow-hidden">
+        <div class="absolute -right-8 -top-8 w-36 h-36 bg-brand-700/60 rounded-full blur-xl"></div>
+        <div class="relative z-10 flex items-center gap-3.5">
+          <div class="w-12 h-12 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center border border-white/20 shrink-0">
+            <i data-lucide="shield-check" class="w-7 h-7 text-teal-200"></i>
+          </div>
+          <div>
+            <p class="text-teal-200 text-xs font-medium tracking-wider">臺南市私立長榮女子高級中學</p>
+            <h1 class="text-xl font-bold tracking-tight mt-0.5">校園個人資料盤點管理系統</h1>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-8 space-y-6">
+        <!-- 資安紅字警語 -->
+        <div class="bg-rose-50 border border-rose-200 rounded-xl p-4 flex gap-3 items-start">
+          <i data-lucide="alert-triangle" class="w-5 h-5 text-rose-600 shrink-0 mt-0.5"></i>
+          <div class="text-sm text-rose-900 leading-relaxed">
+            <p class="font-bold text-rose-700 mb-0.5">資安提醒：嚴禁輸入任何真實個人資料</p>
+            <p class="text-rose-800/90 text-xs">本系統僅盤點「檔案名稱與保管方式」，請勿於任何欄位填寫真實學生或教職員之姓名、身分證字號、電話等敏感資訊。</p>
+          </div>
+        </div>
+
+        <!-- Firebase 尚未設定提示 (未替換 firebaseConfig 時自動顯示) -->
+         
+        <div id="config-warning-box" class="hidden bg-amber-50 border border-amber-300 rounded-xl p-4 text-sm text-amber-900 space-y-2">
+          <div class="flex items-center gap-2 font-bold text-amber-800">
+            <i data-lucide="wrench" class="w-4 h-4"></i>
+            <span>尚未貼上 Firebase 連線金鑰（目前可先試用離線展示模式）</span>
+          </div>
+          <p class="text-xs text-amber-800/90 leading-relaxed">
+            請在 VS Code 打開 <code class="bg-amber-100 px-1.5 py-0.5 rounded font-mono">index.html</code>，搜尋 <code class="bg-amber-100 px-1.5 py-0.5 rounded font-mono">firebaseConfig</code> 並貼上您在 Firebase 控制台複製的金鑰後存檔，即可啟用雲端 Google 登入。
+          </p>
+        </div>
+
+        <!-- 登入操作區 -->
+        <div class="space-y-3">
+          <button id="btn-google-login" class="w-full flex items-center justify-center gap-3 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 font-semibold py-3.5 px-5 rounded-xl border-2 border-slate-200 hover:border-brand-500 transition-all shadow-sm">
+            <svg class="w-5 h-5" viewBox="0 0 24 24">
+              <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+              <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+            </svg>
+            <span>使用長榮女中 Google 帳號登入</span>
+          </button>
+
+          <p class="text-center text-xs text-slate-500">
+            僅限校內信箱 <span class="font-mono font-semibold text-brand-700">@ckgsh.tn.edu.tw</span> 登入使用
+          </p>
+
+          <!-- 離線預覽按鈕 (未貼金鑰時方便測試UI) -->
+          <div id="demo-login-wrapper" class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row gap-2">
+            <button id="btn-demo-mode" class="flex-1 flex items-center justify-center gap-2 text-xs font-medium text-slate-600 hover:text-brand-700 bg-slate-100 hover:bg-brand-50 py-2.5 px-3 rounded-lg transition-colors">
+              <i data-lucide="play-circle" class="w-4 h-4"></i>
+              <span>離線展示模式（體驗介面）</span>
+            </button>
+            <button id="btn-open-rules-from-login" class="flex-1 flex items-center justify-center gap-2 text-xs font-medium text-slate-600 hover:text-brand-700 bg-slate-100 hover:bg-brand-50 py-2.5 px-3 rounded-lg transition-colors">
+              <i data-lucide="file-code-2" class="w-4 h-4"></i>
+              <span>查看步驟三：Firestore 安全規則</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 主系統畫面 (登入後顯示)                                               -->
+  <!-- ===================================================================== -->
+  <div id="app-view" class="hidden flex-1 flex flex-col">
+    <!-- 離線模式橫幅 -->
+    <div id="demo-banner" class="hidden bg-amber-500 text-white text-xs font-medium py-1.5 px-4 text-center flex items-center justify-center gap-2">
+      <i data-lucide="info" class="w-3.5 h-3.5"></i>
+      <span>目前為【離線展示模式】，資料僅暫存於瀏覽器，重新整理後會恢復預設範例。貼上 Firebase 金鑰即可正式連線雲端！</span>
+    </div>
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-lg bg-brand-700 text-white flex items-center justify-center shrink-0 shadow-sm">
+            <i data-lucide="shield-check" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-base sm:text-lg font-bold text-slate-900 truncate">長榮女中｜個資盤點系統</h1>
+            <p class="text-[11px] text-slate-500 hidden sm:block">跨年度個人資料檔案清冊管理平台</p>
+          </div>
+        </div>
+
+        <!-- 學年度切換與使用者資訊 -->
+        <div class="flex items-center gap-2 sm:gap-3">
+          <!-- 學年度選擇器 -->
+          <div class="flex items-center gap-1.5 bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200">
+            <i data-lucide="calendar" class="w-4 h-4 text-brand-700 shrink-0"></i>
+            <select id="year-selector" class="bg-transparent text-sm font-bold text-slate-800 focus:outline-none cursor-pointer pr-1">
+              <!-- JS 動態填入 -->
+            </select>
+            <span id="year-lock-badge" class="hidden text-[11px] font-semibold bg-slate-700 text-white px-1.5 py-0.5 rounded flex items-center gap-1">
+              <i data-lucide="lock" class="w-3 h-3"></i> 已封存
+            </span>
+          </div>
+
+          <!-- 管理員設定按鈕 (僅管理員可見) -->
+          <button id="btn-admin-panel" class="hidden items-center gap-1.5 bg-brand-50 hover:bg-brand-100 text-brand-800 border border-brand-200 text-xs sm:text-sm font-semibold px-3 py-1.5 rounded-lg transition-colors">
+            <i data-lucide="settings" class="w-4 h-4"></i>
+            <span class="hidden md:inline">年度與系統管理</span>
+          </button>
+
+          <!-- 使用者資訊與登出 -->
+          <div class="flex items-center gap-2 pl-2 border-l border-slate-200">
+            <div class="text-right hidden sm:block leading-tight">
+              <div class="flex items-center justify-end gap-1.5">
+                <span id="user-name-display" class="text-sm font-semibold text-slate-800"></span>
+                <span id="user-role-badge" class="text-[10px] font-bold px-1.5 py-0.5 rounded"></span>
+              </div>
+              <button id="btn-change-my-dept" class="text-xs text-slate-500 hover:text-brand-700 flex items-center justify-end gap-1 ml-auto" title="點擊切換個人所屬處室">
+                <span id="user-dept-display"></span>
+                <i data-lucide="edit-2" class="w-3 h-3"></i>
+              </button>
+            </div>
+            <button id="btn-logout" class="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors" title="登出系統">
+              <i data-lucide="log-out" class="w-5 h-5"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 主要內容區 -->
+    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
+      <!-- 頂部資安警語條 -->
+      <div class="bg-rose-50/90 border border-rose-200 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm text-rose-800">
+        <div class="flex items-center gap-2">
+          <i data-lucide="shield-alert" class="w-4 h-4 text-rose-600 shrink-0"></i>
+          <span><strong>資安宣導：</strong>本清冊僅記錄個資檔案之「項目名稱與保管方式」，<strong>嚴禁填寫真實學生或教職員之姓名、身分證字號、電話等個人資料</strong>。</span>
+        </div>
+      </div>
+
+      <!-- 統計儀表板卡片 -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-500">本年度盤點項目</p>
+            <p id="stat-total" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+          </div>
+          <div class="w-10 h-10 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
+            <i data-lucide="folder-open" class="w-5 h-5"></i>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-500">已完成確認</p>
+            <div class="flex items-baseline gap-2 mt-1">
+              <p id="stat-confirmed" class="text-2xl font-bold text-emerald-600">0</p>
+              <span id="stat-progress-pct" class="text-xs font-semibold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">0%</span>
+            </div>
+          </div>
+          <div class="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-500">待確認項目</p>
+            <p id="stat-pending" class="text-2xl font-bold text-amber-600 mt-1">0</p>
+          </div>
+          <div class="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+            <i data-lucide="clock" class="w-5 h-5"></i>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-medium text-slate-500">含特種敏感個資</p>
+            <p id="stat-sensitive" class="text-2xl font-bold text-rose-600 mt-1">0</p>
+          </div>
+          <div class="w-10 h-10 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+            <i data-lucide="heart-pulse" class="w-5 h-5"></i>
+          </div>
+        </div>
+      </div>
+
+      <!-- 管理員專用：各處室填報進度總覽 (可收合) -->
+      <div id="admin-dept-progress-card" class="hidden bg-white rounded-xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between cursor-pointer" id="toggle-dept-progress">
+          <div class="flex items-center gap-2 font-bold text-slate-800 text-sm">
+            <i data-lucide="bar-chart-3" class="w-4 h-4 text-brand-700"></i>
+            <span>全校各處室盤點進度總覽（管理員專用）</span>
+          </div>
+          <i data-lucide="chevron-down" id="dept-progress-chevron" class="w-4 h-4 text-slate-500 transition-transform"></i>
+        </div>
+        <div id="admin-dept-progress-grid" class="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+          <!-- JS 動態產生 10 處室進度小卡 -->
+        </div>
+      </div>
+
+      <!-- 工具列：篩選、搜尋、新增、匯出 -->
+      <div class="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5 flex-1">
+          <!-- 處室篩選 (管理員可選全部，一般同仁鎖定自己處室) -->
+          <div class="relative min-w-[140px]">
+            <select id="filter-dept" class="w-full bg-slate-50 border border-slate-200 text-slate-700 text-sm font-medium rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-brand-500">
+              <!-- JS 動態填入 -->
+            </select>
+          </div>
+
+          <!-- 狀態篩選 -->
+          <div class="relative min-w-[130px]">
+            <select id="filter-status" class="w-full bg-slate-50 border border-slate-200 text-slate-700 text-sm font-medium rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-brand-500">
+              <option value="ALL">全部狀態</option>
+              <option value="pending">⏳ 待本年度確認</option>
+              <option value="confirmed">✅ 已確認完成</option>
+              <option value="deprecated">🗑️ 已廢止停用</option>
+            </select>
+          </div>
+
+          <!-- 關鍵字搜尋 -->
+          <div class="relative flex-1 min-w-[200px]">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input id="filter-search" type="text" placeholder="搜尋檔案名稱、編號、組別或存放地點..." class="w-full bg-slate-50 border border-slate-200 text-sm rounded-lg pl-9 pr-3 py-2 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition-colors" />
+          </div>
+        </div>
+
+        <!-- 右側操作按鈕 -->
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-export-csv" class="flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-sm font-semibold px-3.5 py-2 rounded-lg transition-colors">
+            <i data-lucide="download" class="w-4 h-4 text-emerald-600"></i>
+            <span>匯出 Excel (CSV)</span>
+          </button>
+
+          <button id="btn-add-item" class="flex items-center justify-center gap-1.5 bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow-sm transition-colors">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>新增個資項目</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 盤點清冊資料表 -->
+      <div class="bg-white rounded-xl border border-slate-200/80 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase tracking-wider">
+                <th class="py-3.5 px-4 w-28">狀態 / 編號</th>
+                <th class="py-3.5 px-4 w-36">保管單位</th>
+                <th class="py-3.5 px-4 min-w-[220px]">個資檔案名稱 & 特定目的</th>
+                <th class="py-3.5 px-4 min-w-[200px]">個人資料類別</th>
+                <th class="py-3.5 px-4 min-w-[180px]">保存方式與年限</th>
+                <th class="py-3.5 px-4 text-right w-44">操作</th>
+              </tr>
+            </thead>
+            <tbody id="inventory-tbody" class="divide-y divide-slate-100 text-sm">
+              <!-- JS 動態渲染 -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- 載入中狀態 -->
+        <div id="loading-state" class="hidden py-16 text-center text-slate-500">
+          <div class="inline-block w-8 h-8 border-4 border-brand-200 border-t-brand-700 rounded-full animate-spin mb-3"></div>
+          <p class="text-sm font-medium">正在從雲端資料庫讀取盤點清冊...</p>
+        </div>
+
+        <!-- 空資料狀態 -->
+        <div id="empty-state" class="hidden py-16 px-4 text-center">
+          <div class="w-14 h-14 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+            <i data-lucide="inbox" class="w-7 h-7"></i>
+          </div>
+          <h3 class="text-base font-bold text-slate-700">目前沒有符合條件的盤點項目</h3>
+          <p class="text-xs text-slate-500 mt-1">您可以點擊右上角「新增個資項目」，或切換其他篩選條件查看。</p>
+        </div>
+      </div>
+    </main>
+
+    <!-- 頁尾 -->
+    <footer class="py-4 text-center text-xs text-slate-400 border-t border-slate-200/70 bg-white mt-auto">
+      臺南市私立長榮女子高級中學｜校園個資盤點管理系統 (PIMS) • 資料託管於台灣境內機房 (asia-east1)
+    </footer>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- Modal 1: 首次登入 / 切換所屬處室                                      -->
+  <!-- ===================================================================== -->
+  <div id="modal-dept-bind" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden fade-in">
+      <div class="bg-brand-800 px-6 py-4 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base flex items-center gap-2">
+          <i data-lucide="building-2" class="w-5 h-5 text-teal-200"></i>
+          <span>設定您的所屬處室</span>
+        </h3>
+        <button id="btn-close-dept-modal" class="hidden text-teal-200 hover:text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="form-dept-bind" class="p-6 space-y-4">
+        <p class="text-sm text-slate-600 leading-relaxed">
+          歡迎使用長榮女中個資盤點系統！請確認您的姓名與所屬處室，系統將自動為您篩選所屬單位的盤點清冊。
+        </p>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">您的姓名 / 職稱 <span class="text-rose-500">*</span></label>
+          <input id="bind-name-input" type="text" required placeholder="例如：王小明 組長" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1.5">所屬處室 <span class="text-rose-500">*</span></label>
+          <select id="bind-dept-select" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500">
+            <!-- JS 動態填入 10 處室 -->
+          </select>
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="submit" class="w-full bg-brand-700 hover:bg-brand-800 text-white font-semibold py-2.5 px-4 rounded-xl transition-colors">
+            儲存並進入系統
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- Modal 2: 新增 / 編輯個資盤點項目                                      -->
+  <!-- ===================================================================== -->
+  <div id="modal-item-form" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden fade-in">
+      <!-- Header -->
+      <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between shrink-0">
+        <h3 id="item-modal-title" class="font-bold text-lg text-slate-900 flex items-center gap-2">
+          <i data-lucide="file-plus-2" class="w-5 h-5 text-brand-700"></i>
+          <span>新增個資盤點項目</span>
+        </h3>
+        <button type="button" class="btn-close-item-modal text-slate-400 hover:text-slate-700 p-1 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Form Body (可捲動) -->
+      <form id="form-item" class="p-6 overflow-y-auto space-y-5 flex-1">
+        <input type="hidden" id="item-id" />
+
+        <!-- 紅字小提醒 -->
+        <div class="bg-rose-50 border border-rose-200 rounded-lg px-3.5 py-2 text-xs text-rose-700 flex items-center gap-2">
+          <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+          <span>請填寫檔案類型與管理資訊（例如「學生註冊報名表」），切勿填入真實個人資料。</span>
+        </div>
+
+        <!-- 區塊 1: 基本識別 -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">保管處室 <span class="text-rose-500">*</span></label>
+            <select id="item-dept" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 bg-white">
+              <!-- JS 動態填入 -->
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">組別 / 承辦業務 <span class="text-rose-500">*</span></label>
+            <input id="item-section" type="text" required placeholder="例如：註冊組、文書組" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">檔案編號 <span class="text-rose-500">*</span></label>
+            <input id="item-code" type="text" required placeholder="例如：ACA-001" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">個資檔案名稱 <span class="text-rose-500">*</span></label>
+            <input id="item-name" type="text" required placeholder="例如：新生報到暨學籍基本資料表" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">蒐集之特定目的（法務部代號） <span class="text-rose-500">*</span></label>
+            <select id="item-purpose" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 bg-white">
+              <option value="109 教育或訓練行政">109 教育或訓練行政</option>
+              <option value="158 學生(員)資料管理">158 學生(員)資料管理</option>
+              <option value="002 人事管理">002 人事管理</option>
+              <option value="069 契約、類似契約或其他法律關係事務">069 契約、類似契約或其他法律關係事務</option>
+              <option value="090 消費者、客戶管理與服務">090 消費者、客戶管理與服務</option>
+              <option value="136 資(通)訊與資料庫管理">136 資(通)訊與資料庫管理</option>
+              <option value="157 調查、統計與研究分析">157 調查、統計與研究分析</option>
+              <option value="176 其他自然人基於正當性目的之蒐集處理利用">176 其他自然人基於正當性目的之蒐集處理利用</option>
+              <option value="其他業務特定目的">其他業務特定目的（請於備註說明）</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 區塊 2: 白話文勾選個資類別 -->
+        <div class="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-slate-800">包含之個人資料類別（可複選，系統自動對應法務部代號） <span class="text-rose-500">*</span></label>
+          </div>
+          <div id="categories-checkbox-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <!-- JS 動態產生白話文勾選框 -->
+          </div>
+          <!-- 特種敏感個資開關 -->
+          <div class="pt-2 border-t border-slate-200 flex items-start gap-2.5">
+            <input id="item-sensitive" type="checkbox" class="mt-1 w-4 h-4 text-rose-600 rounded border-slate-300 focus:ring-rose-500 cursor-pointer" />
+            <label for="item-sensitive" class="text-xs text-slate-700 cursor-pointer leading-relaxed">
+              <strong class="text-rose-700">包含個資法第 6 條「特種（敏感）個人資料」</strong>（如：病歷、醫療、基因、性生活、健康檢查、犯罪前科、特教身心障礙證明等）。
+            </label>
+          </div>
+        </div>
+
+        <!-- 區塊 3: 保存與銷毀 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1.5">保存媒體（可複選） <span class="text-rose-500">*</span></label>
+            <div class="flex flex-wrap gap-2" id="storage-format-group">
+              <label class="inline-flex items-center gap-1.5 bg-white border border-slate-300 px-3 py-1.5 rounded-lg text-xs cursor-pointer hover:border-brand-500">
+                <input type="checkbox" name="storageFormat" value="紙本" class="rounded text-brand-600 focus:ring-brand-500" /> 紙本
+              </label>
+              <label class="inline-flex items-center gap-1.5 bg-white border border-slate-300 px-3 py-1.5 rounded-lg text-xs cursor-pointer hover:border-brand-500">
+                <input type="checkbox" name="storageFormat" value="電腦電子檔" class="rounded text-brand-600 focus:ring-brand-500" /> 電腦電子檔
+              </label>
+              <label class="inline-flex items-center gap-1.5 bg-white border border-slate-300 px-3 py-1.5 rounded-lg text-xs cursor-pointer hover:border-brand-500">
+                <input type="checkbox" name="storageFormat" value="校務/雲端系統" class="rounded text-brand-600 focus:ring-brand-500" /> 校務/雲端系統
+              </label>
+              <label class="inline-flex items-center gap-1.5 bg-white border border-slate-300 px-3 py-1.5 rounded-lg text-xs cursor-pointer hover:border-brand-500">
+                <input type="checkbox" name="storageFormat" value="NAS/外接硬碟" class="rounded text-brand-600 focus:ring-brand-500" /> NAS/外接硬碟
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">資料約略筆數</label>
+            <select id="item-count" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 bg-white">
+              <option value="100筆以下">100 筆以下</option>
+              <option value="101~1,000筆">101 ～ 1,000 筆</option>
+              <option value="1,001~5,000筆">1,001 ～ 5,000 筆</option>
+              <option value="5,001筆以上">5,001 筆以上</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="sm:col-span-3">
+            <label class="block text-xs font-bold text-slate-700 mb-1">存放地點與安全防護措施 <span class="text-rose-500">*</span></label>
+            <input id="item-location" type="text" required placeholder="例如：教務處上鎖鐵櫃；電子檔存於承辦人電腦並設定開機與檔案密碼" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">保存期限 <span class="text-rose-500">*</span></label>
+            <input id="item-retention" type="text" required placeholder="例如：永久保存、5年、活動後3個月" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">到期銷毀方式 <span class="text-rose-500">*</span></label>
+            <input id="item-disposal" type="text" required placeholder="例如：碎紙機銷毀 / 永久刪除電子檔" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">本年度檢核狀態</label>
+            <select id="item-status" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 bg-white">
+              <option value="confirmed">✅ 已確認完成 / 無異動</option>
+              <option value="pending">⏳ 待本年度確認</option>
+              <option value="deprecated">🗑️ 本年度已廢止停用</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">備註（如委外廠商、廢止原因等）</label>
+          <textarea id="item-notes" rows="2" placeholder="選填..." class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"></textarea>
+        </div>
+
+        <!-- Footer 按鈕 -->
+        <div class="pt-4 border-t border-slate-200 flex items-center justify-end gap-2.5 sticky bottom-0 bg-white">
+          <button type="button" class="btn-close-item-modal px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">
+            取消
+          </button>
+          <button type="submit" id="btn-save-item" class="px-5 py-2 text-sm font-semibold bg-brand-700 hover:bg-brand-800 text-white rounded-lg shadow-sm transition-colors flex items-center gap-1.5">
+            <i data-lucide="save" class="w-4 h-4"></i>
+            <span>儲存盤點項目</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- Modal 3: 管理員後台（跨年度繼承 / 封存鎖定 / 安全規則）               -->
+  <!-- ===================================================================== -->
+  <div id="modal-admin" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden fade-in">
+      <div class="px-6 py-4 bg-brand-900 text-white flex items-center justify-between shrink-0">
+        <h3 class="font-bold text-base flex items-center gap-2">
+          <i data-lucide="settings" class="w-5 h-5 text-teal-300"></i>
+          <span>年度與系統管理（管理員專用）</span>
+        </h3>
+        <button id="btn-close-admin" class="text-teal-200 hover:text-white p-1">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-6">
+        <!-- 功能 A: 建立新學年度並繼承上年度資料 -->
+        <div class="border border-brand-200 bg-brand-50/50 rounded-xl p-5 space-y-3">
+          <div class="flex items-center gap-2 text-brand-900 font-bold text-sm">
+            <i data-lucide="copy-plus" class="w-4 h-4 text-brand-700"></i>
+            <span>建立新學年度（一鍵繼承上年度盤點清冊）</span>
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            建立新學年度時，可選擇將某一舊學年度「尚未廢止」的所有盤點項目自動複製一份，並將狀態設為「⏳ 待本年度確認」，讓各處室組長 1 秒確認或微調即可！
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">新學年度名稱</label>
+              <input id="admin-new-year-input" type="text" placeholder="例如：116" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">資料繼承來源</label>
+              <select id="admin-clone-source" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500">
+                <!-- JS 動態填入 -->
+              </select>
+            </div>
+          </div>
+          <button id="btn-create-new-year" class="w-full sm:w-auto bg-brand-700 hover:bg-brand-800 text-white text-sm font-semibold px-4 py-2 rounded-lg shadow-sm transition-colors flex items-center justify-center gap-1.5">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            <span>立即建立新學年度</span>
+          </button>
+        </div>
+
+        <!-- 功能 B: 各學年度封存鎖定管理 -->
+        <div class="border border-slate-200 rounded-xl p-5 space-y-3">
+          <div class="flex items-center gap-2 text-slate-800 font-bold text-sm">
+            <i data-lucide="lock" class="w-4 h-4 text-slate-600"></i>
+            <span>學年度狀態與封存鎖定管理</span>
+          </div>
+          <p class="text-xs text-slate-500">
+            盤點結束並簽核完畢後，可將該學年度設為「已封存」，一般處室同仁將轉為唯讀模式無法竄改歷史稽核紀錄。
+          </p>
+          <div id="admin-years-list" class="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
+            <!-- JS 動態填入 -->
+          </div>
+        </div>
+
+        <!-- 功能 C: 查看 Firestore 安全規則 -->
+        <div class="border border-slate-200 rounded-xl p-4 flex items-center justify-between gap-3 bg-slate-50">
+          <div>
+            <p class="text-sm font-bold text-slate-800">步驟三：Firestore 資料庫安全規則</p>
+            <p class="text-xs text-slate-500 mt-0.5">限定 @ckgsh.tn.edu.tw 網域與管理員權限的標準規則</p>
+          </div>
+          <button id="btn-open-rules-from-admin" class="shrink-0 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold px-3 py-2 rounded-lg transition-colors">
+            檢視並複製規則
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- Modal 4: 確認對話框 (取代瀏覽器內建 confirm)                          -->
+  <!-- ===================================================================== -->
+  <div id="modal-confirm" class="hidden fixed inset-0 z-[60] modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-4 fade-in">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h4 id="confirm-title" class="font-bold text-slate-900 text-base">確認操作</h4>
+          <p id="confirm-message" class="text-sm text-slate-600 mt-1 leading-relaxed"></p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="btn-confirm-cancel" class="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-lg">取消</button>
+        <button id="btn-confirm-ok" class="px-4 py-2 text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-lg">確定執行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- Modal 5: Firestore Security Rules 檢視與一鍵複製                      -->
+  <!-- ===================================================================== -->
+  <div id="modal-rules" class="hidden fixed inset-0 z-[70] modal-backdrop flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden fade-in">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
+        <h3 class="font-bold text-sm sm:text-base flex items-center gap-2">
+          <i data-lucide="shield-check" class="w-5 h-5 text-emerald-400"></i>
+          <span>步驟三：長榮女中專屬 Firestore 安全規則</span>
+        </h3>
+        <button id="btn-close-rules" class="text-slate-400 hover:text-white p-1">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-3 text-xs">
+        <p class="text-slate-600 leading-relaxed">
+          請到 <strong>Firebase 控制台 ➔ Firestore Database ➔ 規則 (Rules)</strong>，將裡面原本的內容全部刪除，貼上以下程式碼並按 <strong>「發布 (Publish)」</strong>：
+        </p>
+        <pre id="firestore-rules-code" class="bg-slate-900 text-emerald-300 p-4 rounded-xl overflow-x-auto font-mono text-xs leading-relaxed select-all">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. 驗證是否為長榮女中校內信箱
+    function isSchoolUser() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.matches('.*@ckgsh\\.tn\\.edu\\.tw$');
+    }
+
+    // 2. 驗證是否為個資系統管理員
+    function isAdmin() {
+      return isSchoolUser()
+        && request.auth.token.email in ['kaojhih@ckgsh.tn.edu.tw'];
+    }
+
+    // 3. 取得使用者綁定的處室
+    function getUserDept() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.department;
+    }
+
+    // 系統年度設定：全校可讀，僅管理員可修改
+    match /system_settings/{docId} {
+      allow read: if isSchoolUser();
+      allow write: if isAdmin();
+    }
+
+    // 使用者處室綁定表：本人與管理員可讀寫
+    match /users/{uid} {
+      allow read: if isSchoolUser() && (request.auth.uid == uid || isAdmin());
+      allow write: if isSchoolUser() && (request.auth.uid == uid || isAdmin());
+    }
+
+    // 個資盤點清冊：管理員全權存取；一般同仁僅可讀寫自己處室的資料
+    match /inventories/{itemId} {
+      allow read: if isAdmin()
+        || (isSchoolUser() && resource.data.department == getUserDept());
+      allow create: if isAdmin()
+        || (isSchoolUser() && request.resource.data.department == getUserDept());
+      allow update, delete: if isAdmin()
+        || (isSchoolUser()
+            && resource.data.department == getUserDept()
+            && request.resource.data.department == getUserDept());
+    }
+  }
+}</pre>
+        <div class="flex justify-end gap-2 pt-2">
+          <button id="btn-copy-rules" class="bg-brand-700 hover:bg-brand-800 text-white font-semibold px-4 py-2 rounded-lg flex items-center gap-1.5 transition-colors">
+            <i data-lucide="copy" class="w-4 h-4"></i>
+            <span>一鍵複製安全規則</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- JavaScript 主程式 (Firebase v10 Modular SDK)                          -->
+  <!-- ===================================================================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      getDoc,
+      getDocs,
+      setDoc,
+      addDoc,
+      updateDoc,
+      deleteDoc,
+      query,
+      where,
+      writeBatch,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // =========================================================================
+    // ★ 步驟 2-2：請將您從 Firebase 控制台複製的 firebaseConfig 貼上覆蓋這裡 ★
+    // =========================================================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyCRJQMUNqdiPINFjMuS6HEdzX1NZUypqMA",
+      authDomain: "school-pims.firebaseapp.com",
+      projectId: "school-pims",
+      storageBucket: "school-pims.appspot.com",
+      messagingSenderId: "1038790883841",
+      appId: "1:1038790883841:web:d3a9ca276aef41be265e00"
+    };
+
+    // =========================================================================
+    // ★ 長榮女中專屬系統參數設定 ★
+    // =========================================================================
+    const ALLOWED_DOMAIN = "@ckgsh.tn.edu.tw";
+    const ADMIN_EMAILS = [
+      "kaojhih@ckgsh.tn.edu.tw"
+    ];
+
+    // 10 個處室與建議檔案編號字首
+    const DEPARTMENTS = [
+      { name: "教務處", prefix: "ACA" },
+      { name: "學務處", prefix: "STU" },
+      { name: "總務處", prefix: "GEN" },
+      { name: "實習處", prefix: "INT" },
+      { name: "輔導室", prefix: "COU" },
+      { name: "人事室", prefix: "PER" },
+      { name: "會計室", prefix: "ACC" },
+      { name: "圖書館", prefix: "LIB" },
+      { name: "秘書室", prefix: "SEC" },
+      { name: "校牧室", prefix: "CHA" }
+    ];
+
+    // 法務部個資類別白話文對照表
+    const DATA_CATEGORIES = [
+      { code: "C001 辨識個人者", desc: "姓名、電話、地址、Email、相片等" },
+      { code: "C002 辨識財務者", desc: "銀行帳號、薪轉帳戶、信用卡號等" },
+      { code: "C003 政府資料中之辨識者", desc: "身分證字號、護照、居留證號等" },
+      { code: "C011 個人描述", desc: "年齡、性別、出生年月日、國籍等" },
+      { code: "C021 家庭情形", desc: "婚姻狀況、父母或配偶姓名等" },
+      { code: "C023 家庭其他成員細節", desc: "緊急聯絡人、子女、受扶養人等" },
+      { code: "C051 學校紀錄", desc: "學號、成績、出缺勤、獎懲紀錄等" },
+      { code: "C052 資格或技術", desc: "學歷、證照、檢定資格等" },
+      { code: "C061 現行受僱情形", desc: "職稱、到職日、任教科目等" },
+      { code: "C068 薪資與預扣款", desc: "薪資、獎金、勞健保與扣繳等" },
+      { code: "C111 健康紀錄", desc: "★敏感個資：體檢、病歷、特教鑑定等", sensitive: true }
+    ];
+
+    // =========================================================================
+    // 系統全域狀態管理
+    // =========================================================================
+    let app = null;
+    let auth = null;
+    let db = null;
+    let isDemoMode = false;
+
+    const state = {
+      user: null,           // { uid, email, displayName }
+      userProfile: null,    // { name, department, role }
+      isAdmin: false,
+      systemConfig: {
+        availableYears: ["115"],
+        currentYear: "115",
+        lockedYears: []
+      },
+      selectedYear: "115",
+      items: [],            // 當前學年度的所有可讀取項目
+      confirmCallback: null
+    };
+
+    // 檢查是否已經填寫了真實的 firebaseConfig
+    const isFirebaseConfigured =
+      firebaseConfig.apiKey &&
+      !firebaseConfig.apiKey.includes("請貼上");
+
+    if (isFirebaseConfigured) {
+      try {
+        app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+      } catch (err) {
+        console.error("Firebase 初始化失敗:", err);
+      }
+    } else {
+      document.getElementById("config-warning-box").classList.remove("hidden");
+    }
+
+    // =========================================================================
+    // UI 輔助工具（Toast 通知與自訂確認視窗）
+    // =========================================================================
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const toast = document.createElement("div");
+      const styles = {
+        success: "bg-emerald-700 text-white border-emerald-800",
+        error: "bg-rose-600 text-white border-rose-700",
+        warning: "bg-amber-600 text-white border-amber-700",
+        info: "bg-slate-800 text-white border-slate-900"
+      };
+      const icons = {
+        success: "check-circle",
+        error: "x-circle",
+        warning: "alert-triangle",
+        info: "info"
+      };
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium fade-in ${styles[type] || styles.info}`;
+      toast.innerHTML = `<i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i><span>${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+      lucide.createIcons({ nodes: [toast] });
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        toast.style.transition = "opacity 0.3s";
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById("confirm-title").textContent = title;
+      document.getElementById("confirm-message").textContent = message;
+      state.confirmCallback = onConfirm;
+      document.getElementById("modal-confirm").classList.remove("hidden");
+    }
+
+    function closeConfirmModal() {
+      document.getElementById("modal-confirm").classList.add("hidden");
+      state.confirmCallback = null;
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    // =========================================================================
+    // 初始化靜態表單選項 (處室下拉、白話文個資類別勾選)
+    // =========================================================================
+    function initStaticControls() {
+      // 1. 處室綁定下拉選單
+      const bindDeptSelect = document.getElementById("bind-dept-select");
+      bindDeptSelect.innerHTML = DEPARTMENTS.map(d => `<option value="${d.name}">${d.name}</option>`).join("");
+
+      // 2. 新增/編輯表單的處室下拉選單
+      const itemDeptSelect = document.getElementById("item-dept");
+      itemDeptSelect.innerHTML = DEPARTMENTS.map(d => `<option value="${d.name}">${d.name}</option>`).join("");
+
+      // 3. 白話文個資類別勾選框
+      const catGrid = document.getElementById("categories-checkbox-grid");
+      catGrid.innerHTML = DATA_CATEGORIES.map((cat, idx) => `
+        <label class="flex items-start gap-2 bg-white border ${cat.sensitive ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200'} rounded-lg p-2.5 cursor-pointer hover:border-brand-500 transition-colors">
+          <input type="checkbox" name="dataCategory" value="${cat.code}" data-sensitive="${cat.sensitive ? '1' : '0'}" class="mt-0.5 rounded text-brand-600 focus:ring-brand-500" />
+          <div class="leading-tight">
+            <div class="text-xs font-bold ${cat.sensitive ? 'text-rose-700' : 'text-slate-800'}">${cat.code}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">${cat.desc}</div>
+          </div>
+        </label>
+      `).join("");
+
+      // 勾選 C111 健康紀錄時，自動幫忙打勾「特種敏感個資」
+      catGrid.addEventListener("change", (e) => {
+        if (e.target.dataset.sensitive === "1" && e.target.checked) {
+          document.getElementById("item-sensitive").checked = true;
+        }
+      });
+
+      // 切換處室時，若為新增模式且檔案編號為空，自動建議編號
+      itemDeptSelect.addEventListener("change", () => {
+        if (!document.getElementById("item-id").value) {
+          suggestAssetCode(itemDeptSelect.value);
+        }
+      });
+    }
+
+    function suggestAssetCode(deptName) {
+      const deptObj = DEPARTMENTS.find(d => d.name === deptName) || { prefix: "DOC" };
+      const deptItems = state.items.filter(i => i.department === deptName);
+      const nextNum = String(deptItems.length + 1).padStart(3, "0");
+      document.getElementById("item-code").value = `${deptObj.prefix}-${nextNum}`;
+    }
+
+    // =========================================================================
+    // 登入與認證流程
+    // =========================================================================
+    document.getElementById("btn-google-login").addEventListener("click", async () => {
+      if (!isFirebaseConfigured || !auth) {
+        showToast("請先於 index.html 貼上您的 firebaseConfig 金鑰，或點擊下方「離線展示模式」體驗！", "warning");
+        return;
+      }
+      try {
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ hd: "ckgsh.tn.edu.tw", prompt: "select_account" });
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        console.error("登入失敗:", err);
+        if (err.code === "auth/unauthorized-domain") {
+          showToast("網域未授權！若在 VS Code 本機測試，請將網址列的 127.0.0.1 改成 localhost 再試一次。", "error");
+        } else if (err.code === "auth/popup-closed-by-user") {
+          showToast("已取消登入視窗。", "info");
+        } else {
+          showToast(`登入失敗：${err.message}`, "error");
+        }
+      }
+    });
+
+    document.getElementById("btn-logout").addEventListener("click", async () => {
+      if (isDemoMode) {
+        isDemoMode = false;
+        resetToLoginView();
+        showToast("已退出離線展示模式。", "info");
+        return;
+      }
+      if (auth) {
+        await signOut(auth);
+        showToast("已安全登出系統。", "info");
+      }
+    });
+
+    if (auth) {
+      onAuthStateChanged(auth, async (user) => {
+        if (isDemoMode) return;
+        if (!user) {
+          resetToLoginView();
+          return;
+        }
+        const email = (user.email || "").toLowerCase();
+        const isAllowed = email.endsWith(ALLOWED_DOMAIN) || ADMIN_EMAILS.includes(email);
+
+        if (!isAllowed) {
+          showToast(`抱歉，僅限長榮女中校內信箱 (${ALLOWED_DOMAIN}) 登入！您目前使用：${email}`, "error");
+          await signOut(auth);
+          return;
+        }
+
+        state.user = { uid: user.uid, email, displayName: user.displayName || email.split("@")[0] };
+        state.isAdmin = ADMIN_EMAILS.includes(email);
+        await enterSystem();
+      });
+    }
+
+    function resetToLoginView() {
+      state.user = null;
+      state.userProfile = null;
+      state.isAdmin = false;
+      state.items = [];
+      document.getElementById("app-view").classList.add("hidden");
+      document.getElementById("demo-banner").classList.add("hidden");
+      document.getElementById("login-view").classList.remove("hidden");
+    }
+
+    // =========================================================================
+    // 離線展示模式 (不需 Firebase 也能完整操作所有功能)
+    // =========================================================================
+    document.getElementById("btn-demo-mode").addEventListener("click", async () => {
+      isDemoMode = true;
+      state.user = {
+        uid: "demo-admin-uid",
+        email: "kaojhih@ckgsh.tn.edu.tw",
+        displayName: "co (展示管理員)"
+      };
+      state.isAdmin = true;
+      state.userProfile = {
+        name: "co 組長",
+        department: "秘書室",
+        role: "admin"
+      };
+      state.systemConfig = {
+        availableYears: ["115", "114"],
+        currentYear: "115",
+        lockedYears: ["114"]
+      };
+      state.selectedYear = "115";
+
+      // 內建長榮女中情境範例資料
+      window.__DEMO_DB__ = [
+        {
+          id: "demo-1", year: "115", assetCode: "ACA-001", department: "教務處", unitSection: "註冊組",
+          fileName: "學生學籍暨新生報到基本資料表", purpose: "158 學生(員)資料管理",
+          dataCategories: ["C001 辨識個人者", "C003 政府資料中之辨識者", "C011 個人描述", "C051 學校紀錄"],
+          hasSensitiveData: false, dataCount: "1,001~5,000筆", storageFormat: ["紙本", "校務/雲端系統"],
+          storageLocation: "教務處上鎖鐵櫃；校務行政系統設帳號權限控管", retentionPeriod: "永久保存",
+          disposalMethod: "依法規永久保存", reviewStatus: "confirmed", notes: "每年9月新生入學更新"
+        },
+        {
+          id: "demo-2", year: "115", assetCode: "STU-001", department: "學務處", unitSection: "衛生組",
+          fileName: "學生新生健康檢查及特殊疾病關懷名冊", purpose: "158 學生(員)資料管理",
+          dataCategories: ["C001 辨識個人者", "C023 家庭其他成員細節", "C111 健康紀錄"],
+          hasSensitiveData: true, dataCount: "101~1,000筆", storageFormat: ["紙本", "電腦電子檔"],
+          storageLocation: "健康中心專用上鎖檔案櫃；電子檔加密存放", retentionPeriod: "畢業後保存3年",
+          disposalMethod: "碎紙機銷毀並填寫銷毀紀錄表", reviewStatus: "pending", notes: "含特種個資，須嚴格控管查閱權限"
+        },
+        {
+          id: "demo-3", year: "115", assetCode: "GEN-001", department: "總務處", unitSection: "文書組",
+          fileName: "校內教職員公文收發暨簽收登記簿", purpose: "109 教育或訓練行政",
+          dataCategories: ["C001 辨識個人者", "C061 現行受僱情形"],
+          hasSensitiveData: false, dataCount: "101~1,000筆", storageFormat: ["紙本", "校務/雲端系統"],
+          storageLocation: "總務處文書組檔案室上鎖保存", retentionPeriod: "5年",
+          disposalMethod: "定期委外水銷並留存清冊", reviewStatus: "pending", notes: ""
+        },
+        {
+          id: "demo-4", year: "115", assetCode: "CHA-001", department: "校牧室", unitSection: "生命教育活動",
+          fileName: "聖誕節暨校慶感恩活動志工報名表", purpose: "109 教育或訓練行政",
+          dataCategories: ["C001 辨識個人者", "C051 學校紀錄"],
+          hasSensitiveData: false, dataCount: "100筆以下", storageFormat: ["電腦電子檔"],
+          storageLocation: "校牧室公務電腦（設開機密碼）", retentionPeriod: "活動結束後1年",
+          disposalMethod: "永久刪除並清空資源回收筒", reviewStatus: "confirmed", notes: ""
+        },
+        {
+          id: "demo-old-1", year: "114", assetCode: "ACA-001", department: "教務處", unitSection: "註冊組",
+          fileName: "學生學籍暨新生報到基本資料表", purpose: "158 學生(員)資料管理",
+          dataCategories: ["C001 辨識個人者", "C003 政府資料中之辨識者", "C051 學校紀錄"],
+          hasSensitiveData: false, dataCount: "1,001~5,000筆", storageFormat: ["紙本", "校務/雲端系統"],
+          storageLocation: "教務處上鎖鐵櫃", retentionPeriod: "永久保存",
+          disposalMethod: "依法規永久保存", reviewStatus: "confirmed", notes: "114學年度封存紀錄"
+        }
+      ];
+
+      document.getElementById("demo-banner").classList.remove("hidden");
+      await enterSystem();
+      showToast("已進入離線展示模式！您可以自由體驗新增、確認、匯出與跨年度繼承功能。", "success");
+    });
+
+    // =========================================================================
+    // 進入主系統與讀取初始資料
+    // =========================================================================
+    async function enterSystem() {
+      document.getElementById("login-view").classList.add("hidden");
+      document.getElementById("app-view").classList.remove("hidden");
+
+      if (!isDemoMode) {
+        // 1. 讀取或初始化系統設定 (system_settings/config)
+        await loadSystemConfig();
+        // 2. 讀取使用者處室綁定 (users/{uid})
+        await loadUserProfile();
+      }
+
+      renderUserHeader();
+      renderYearSelector();
+      renderDeptFilter();
+
+      // 若首次登入尚未綁定處室，強制彈出處室選擇視窗
+      if (!state.userProfile || !state.userProfile.department) {
+        openDeptBindModal(true);
+      } else {
+        await loadInventoryItems();
+      }
+    }
+
+    async function loadSystemConfig() {
+      try {
+        const configRef = doc(db, "system_settings", "config");
+        const snap = await getDoc(configRef);
+        if (snap.exists()) {
+          state.systemConfig = snap.data();
+        } else {
+          // 第一次啟用系統時，建立預設 115 學年度
+          const defaultCfg = {
+            availableYears: ["115"],
+            currentYear: "115",
+            lockedYears: []
+          };
+          state.systemConfig = defaultCfg;
+          if (state.isAdmin) {
+            await setDoc(configRef, defaultCfg);
+          }
+        }
+        state.selectedYear = state.systemConfig.currentYear || state.systemConfig.availableYears[0] || "115";
+      } catch (err) {
+        console.error("讀取系統設定失敗:", err);
+        showToast("無法讀取資料庫！請確認您已完成「步驟三：發布 Firestore 安全規則」。", "error");
+      }
+    }
+
+    async function loadUserProfile() {
+      try {
+        const userRef = doc(db, "users", state.user.uid);
+        const snap = await getDoc(userRef);
+        if (snap.exists()) {
+          state.userProfile = snap.data();
+        } else {
+          state.userProfile = null;
+        }
+      } catch (err) {
+        console.error("讀取使用者資料失敗:", err);
+      }
+    }
+
+    function renderUserHeader() {
+      const name = state.userProfile?.name || state.user.displayName;
+      const dept = state.userProfile?.department || "未設定處室";
+      document.getElementById("user-name-display").textContent = name;
+      document.getElementById("user-dept-display").textContent = dept;
+
+      const roleBadge = document.getElementById("user-role-badge");
+      const adminBtn = document.getElementById("btn-admin-panel");
+      const progressCard = document.getElementById("admin-dept-progress-card");
+
+      if (state.isAdmin) {
+        roleBadge.textContent = "管理員";
+        roleBadge.className = "text-[10px] font-bold px-1.5 py-0.5 rounded bg-brand-100 text-brand-800";
+        adminBtn.classList.remove("hidden");
+        adminBtn.classList.add("flex");
+        progressCard.classList.remove("hidden");
+      } else {
+        roleBadge.textContent = "處室窗口";
+        roleBadge.className = "text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600";
+        adminBtn.classList.add("hidden");
+        adminBtn.classList.remove("flex");
+        progressCard.classList.add("hidden");
+      }
+    }
+
+    function renderYearSelector() {
+      const sel = document.getElementById("year-selector");
+      const years = [...(state.systemConfig.availableYears || ["115"])].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+      sel.innerHTML = years.map(y => `<option value="${y}">${y} 學年度</option>`).join("");
+      sel.value = state.selectedYear;
+      updateLockStateUI();
+    }
+
+    function isCurrentYearLocked() {
+      return (state.systemConfig.lockedYears || []).includes(state.selectedYear);
+    }
+
+    function updateLockStateUI() {
+      const locked = isCurrentYearLocked();
+      const lockBadge = document.getElementById("year-lock-badge");
+      const addBtn = document.getElementById("btn-add-item");
+
+      if (locked) {
+        lockBadge.classList.remove("hidden");
+        // 封存年度只有管理員還能緊急編修，一般同仁隱藏新增按鈕
+        if (!state.isAdmin) {
+          addBtn.classList.add("hidden");
+        } else {
+          addBtn.classList.remove("hidden");
+        }
+      } else {
+        lockBadge.classList.add("hidden");
+        addBtn.classList.remove("hidden");
+      }
+    }
+
+    function renderDeptFilter() {
+      const sel = document.getElementById("filter-dept");
+      if (state.isAdmin) {
+        sel.disabled = false;
+        sel.innerHTML = `<option value="ALL">全校各處室 (全部)</option>` +
+          DEPARTMENTS.map(d => `<option value="${d.name}">${d.name}</option>`).join("");
+      } else {
+        const myDept = state.userProfile?.department || "";
+        sel.innerHTML = `<option value="${myDept}">${myDept} (本處室)</option>`;
+        sel.value = myDept;
+        sel.disabled = true;
+      }
+    }
+
+    // =========================================================================
+    // 處室綁定 Modal 邏輯
+    // =========================================================================
+    function openDeptBindModal(isFirstTime = false) {
+      document.getElementById("bind-name-input").value = state.userProfile?.name || state.user?.displayName || "";
+      if (state.userProfile?.department) {
+        document.getElementById("bind-dept-select").value = state.userProfile.department;
+      }
+      const closeBtn = document.getElementById("btn-close-dept-modal");
+      if (isFirstTime) {
+        closeBtn.classList.add("hidden");
+      } else {
+        closeBtn.classList.remove("hidden");
+      }
+      document.getElementById("modal-dept-bind").classList.remove("hidden");
+    }
+
+    document.getElementById("btn-change-my-dept").addEventListener("click", () => openDeptBindModal(false));
+    document.getElementById("btn-close-dept-modal").addEventListener("click", () => {
+      document.getElementById("modal-dept-bind").classList.add("hidden");
+    });
+
+    document.getElementById("form-dept-bind").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("bind-name-input").value.trim();
+      const department = document.getElementById("bind-dept-select").value;
+      if (!name || !department) return;
+
+      const profile = {
+        email: state.user.email,
+        name,
+        department,
+        role: state.isAdmin ? "admin" : "staff",
+        updatedAt: new Date().toISOString()
+      };
+
+      try {
+        if (!isDemoMode) {
+          await setDoc(doc(db, "users", state.user.uid), profile, { merge: true });
+        }
+        state.userProfile = profile;
+        document.getElementById("modal-dept-bind").classList.add("hidden");
+        renderUserHeader();
+        renderDeptFilter();
+        await loadInventoryItems();
+        showToast(`已設定所屬處室為「${department}」`, "success");
+      } catch (err) {
+        console.error("儲存處室失敗:", err);
+        showToast(`儲存失敗：${err.message}`, "error");
+      }
+    });
+
+    // =========================================================================
+    // 讀取與渲染盤點清冊
+    // =========================================================================
+    async function loadInventoryItems() {
+      const tbody = document.getElementById("inventory-tbody");
+      const loading = document.getElementById("loading-state");
+      const empty = document.getElementById("empty-state");
+
+      tbody.innerHTML = "";
+      empty.classList.add("hidden");
+      loading.classList.remove("hidden");
+
+      try {
+        if (isDemoMode) {
+          state.items = window.__DEMO_DB__.filter(i => i.year === state.selectedYear);
+        } else {
+          const invRef = collection(db, "inventories");
+          let q;
+          if (state.isAdmin) {
+            q = query(invRef, where("year", "==", state.selectedYear));
+          } else {
+            const myDept = state.userProfile?.department || "";
+            q = query(invRef, where("year", "==", state.selectedYear), where("department", "==", myDept));
+          }
+          const snap = await getDocs(q);
+          state.items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        }
+
+        // 依處室順序 + 檔案編號排序
+        const deptOrder = DEPARTMENTS.map(d => d.name);
+        state.items.sort((a, b) => {
+          const dDiff = deptOrder.indexOf(a.department) - deptOrder.indexOf(b.department);
+          if (dDiff !== 0) return dDiff;
+          return (a.assetCode || "").localeCompare(b.assetCode || "", undefined, { numeric: true });
+        });
+
+        renderStatsAndProgress();
+        renderTable();
+      } catch (err) {
+        console.error("讀取盤點清冊失敗:", err);
+        showToast(`讀取資料失敗：${err.message}`, "error");
+      } finally {
+        loading.classList.add("hidden");
+      }
+    }
+
+    function getFilteredItems() {
+      const deptFilter = document.getElementById("filter-dept").value;
+      const statusFilter = document.getElementById("filter-status").value;
+      const keyword = document.getElementById("filter-search").value.trim().toLowerCase();
+
+      return state.items.filter(item => {
+        if (deptFilter !== "ALL" && item.department !== deptFilter) return false;
+        if (statusFilter !== "ALL" && item.reviewStatus !== statusFilter) return false;
+        if (keyword) {
+          const haystack = [
+            item.assetCode, item.department, item.unitSection,
+            item.fileName, item.purpose, item.storageLocation,
+            ...(item.dataCategories || [])
+          ].join(" ").toLowerCase();
+          if (!haystack.includes(keyword)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderStatsAndProgress() {
+      const activeItems = state.items.filter(i => i.reviewStatus !== "deprecated");
+      const confirmed = activeItems.filter(i => i.reviewStatus === "confirmed").length;
+      const pending = activeItems.filter(i => i.reviewStatus === "pending").length;
+      const sensitive = activeItems.filter(i => i.hasSensitiveData).length;
+      const pct = activeItems.length > 0 ? Math.round((confirmed / activeItems.length) * 100) : 0;
+
+      document.getElementById("stat-total").textContent = activeItems.length;
+      document.getElementById("stat-confirmed").textContent = confirmed;
+      document.getElementById("stat-progress-pct").textContent = `${pct}%`;
+      document.getElementById("stat-pending").textContent = pending;
+      document.getElementById("stat-sensitive").textContent = sensitive;
+
+      // 管理員：渲染 10 處室進度卡片
+      if (state.isAdmin) {
+        const grid = document.getElementById("admin-dept-progress-grid");
+        grid.innerHTML = DEPARTMENTS.map(d => {
+          const dItems = activeItems.filter(i => i.department === d.name);
+          const dConfirmed = dItems.filter(i => i.reviewStatus === "confirmed").length;
+          const dTotal = dItems.length;
+          const dPct = dTotal > 0 ? Math.round((dConfirmed / dTotal) * 100) : 0;
+          const barColor = dTotal === 0 ? "bg-slate-200" : (dPct === 100 ? "bg-emerald-500" : "bg-amber-500");
+
+          return `
+            <button type="button" data-quick-dept="${d.name}" class="text-left p-3 rounded-lg border border-slate-200 hover:border-brand-500 hover:bg-brand-50/30 transition-all bg-white">
+              <div class="flex items-center justify-between text-xs font-bold text-slate-800">
+                <span>${d.name}</span>
+                <span class="${dTotal > 0 && dPct === 100 ? 'text-emerald-600' : 'text-slate-500'}">${dConfirmed}/${dTotal}</span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-100 rounded-full mt-2 overflow-hidden">
+                <div class="h-full ${barColor} transition-all" style="width: ${dPct}%"></div>
+              </div>
+            </button>
+          `;
+        }).join("");
+
+        grid.querySelectorAll("[data-quick-dept]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            document.getElementById("filter-dept").value = btn.dataset.quickDept;
+            renderTable();
+          });
+        });
+      }
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById("inventory-tbody");
+      const empty = document.getElementById("empty-state");
+      const filtered = getFilteredItems();
+      const locked = isCurrentYearLocked() && !state.isAdmin;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = "";
+        empty.classList.remove("hidden");
+        return;
+      }
+      empty.classList.add("hidden");
+
+      tbody.innerHTML = filtered.map(item => {
+        const statusBadge = {
+          confirmed: `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800"><i data-lucide="check" class="w-3 h-3"></i>已確認</span>`,
+          pending: `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800"><i data-lucide="clock" class="w-3 h-3"></i>待確認</span>`,
+          deprecated: `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 text-slate-600">已廢止</span>`
+        }[item.reviewStatus] || "";
+
+        const sensitiveBadge = item.hasSensitiveData
+          ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 ml-1" title="含個資法第6條特種敏感個資">★特種個資</span>`
+          : "";
+
+        const categoriesHtml = (item.dataCategories || []).map(c => {
+          const shortCode = c.split(" ")[0];
+          const isSens = c.startsWith("C111");
+          return `<span class="inline-block text-[11px] font-medium px-1.5 py-0.5 rounded mr-1 mb-1 ${isSens ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-slate-100 text-slate-700'}" title="${escapeHtml(c)}">${escapeHtml(c)}</span>`;
+        }).join("");
+
+        const formatsText = Array.isArray(item.storageFormat) ? item.storageFormat.join("、") : (item.storageFormat || "");
+        const rowDimClass = item.reviewStatus === "deprecated" ? "opacity-60 bg-slate-50/70" : "hover:bg-slate-50/80";
+
+        return `
+          <tr class="${rowDimClass} transition-colors align-top">
+            <td class="py-3.5 px-4 whitespace-nowrap">
+              <div>${statusBadge}</div>
+              <div class="font-mono text-xs font-bold text-slate-600 mt-1.5">${escapeHtml(item.assetCode)}</div>
+            </td>
+            <td class="py-3.5 px-4">
+              <div class="font-bold text-slate-800 text-sm">${escapeHtml(item.department)}</div>
+              <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(item.unitSection)}</div>
+            </td>
+            <td class="py-3.5 px-4">
+              <div class="font-bold text-slate-900 leading-snug">
+                ${escapeHtml(item.fileName)}${sensitiveBadge}
+              </div>
+              <div class="text-xs text-brand-700 mt-1">${escapeHtml(item.purpose)}</div>
+              ${item.notes ? `<div class="text-[11px] text-slate-500 mt-1 bg-slate-100/80 px-2 py-1 rounded">備註：${escapeHtml(item.notes)}</div>` : ""}
+            </td>
+            <td class="py-3.5 px-4">
+              <div class="flex flex-wrap">${categoriesHtml}</div>
+            </td>
+            <td class="py-3.5 px-4 text-xs text-slate-600 space-y-1">
+              <div><span class="font-semibold text-slate-700">媒體：</span>${escapeHtml(formatsText)} <span class="text-slate-400">(${escapeHtml(item.dataCount || '-')})</span></div>
+              <div><span class="font-semibold text-slate-700">地點：</span>${escapeHtml(item.storageLocation)}</div>
+              <div><span class="font-semibold text-slate-700">年限：</span>${escapeHtml(item.retentionPeriod)} ｜ <span class="font-semibold text-slate-700">銷毀：</span>${escapeHtml(item.disposalMethod)}</div>
+            </td>
+            <td class="py-3.5 px-4 text-right whitespace-nowrap">
+              ${locked ? `<span class="text-xs text-slate-400">已封存唯讀</span>` : `
+                <div class="flex flex-col items-end gap-1.5">
+                  ${item.reviewStatus === "pending" ? `
+                    <button type="button" data-action="quick-confirm" data-id="${item.id}" class="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-2.5 py-1.5 rounded-lg shadow-sm transition-colors">
+                      <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
+                      <span>確認無異動</span>
+                    </button>
+                  ` : ""}
+                  <div class="flex items-center gap-1">
+                    <button type="button" data-action="edit" data-id="${item.id}" class="p-1.5 text-slate-500 hover:text-brand-700 hover:bg-brand-50 rounded-lg transition-colors" title="編輯項目">
+                      <i data-lucide="pencil" class="w-4 h-4"></i>
+                    </button>
+                    <button type="button" data-action="delete" data-id="${item.id}" class="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors" title="刪除項目">
+                      <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                  </div>
+                </div>
+              `}
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      lucide.createIcons({ nodes: [tbody] });
+    }
+
+    // 表格內按鈕事件委派 (一鍵確認、編輯、刪除)
+    document.getElementById("inventory-tbody").addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+
+      if (action === "quick-confirm") {
+        await quickConfirmItem(item);
+      } else if (action === "edit") {
+        openItemModal(item);
+      } else if (action === "delete") {
+        openConfirmModal(
+          "刪除盤點項目",
+          `確定要永久刪除「${item.fileName} (${item.assetCode})」嗎？若是今年度不再使用的檔案，建議改用「編輯 ➔ 本年度已廢止停用」以保留稽核軌跡。`,
+          async () => {
+            await deleteItem(item.id);
+          }
+        );
+      }
+    });
+
+    async function quickConfirmItem(item) {
+      try {
+        if (isDemoMode) {
+          const target = window.__DEMO_DB__.find(i => i.id === item.id);
+          if (target) target.reviewStatus = "confirmed";
+        } else {
+          await updateDoc(doc(db, "inventories", item.id), {
+            reviewStatus: "confirmed",
+            updatedBy: state.user.email,
+            updatedAt: serverTimestamp()
+          });
+        }
+        item.reviewStatus = "confirmed";
+        renderStatsAndProgress();
+        renderTable();
+        showToast(`已完成確認：「${item.fileName}」`, "success");
+      } catch (err) {
+        console.error("快速確認失敗:", err);
+        showToast(`更新失敗：${err.message}`, "error");
+      }
+    }
+
+    async function deleteItem(id) {
+      try {
+        if (isDemoMode) {
+          window.__DEMO_DB__ = window.__DEMO_DB__.filter(i => i.id !== id);
+        } else {
+          await deleteDoc(doc(db, "inventories", id));
+        }
+        state.items = state.items.filter(i => i.id !== id);
+        renderStatsAndProgress();
+        renderTable();
+        showToast("已刪除該盤點項目。", "info");
+      } catch (err) {
+        console.error("刪除失敗:", err);
+        showToast(`刪除失敗：${err.message}`, "error");
+      }
+    }
+
+    // =========================================================================
+    // 新增 / 編輯個資項目 Modal 邏輯
+    // =========================================================================
+    function openItemModal(item = null) {
+      const form = document.getElementById("form-item");
+      form.reset();
+
+      const deptSelect = document.getElementById("item-dept");
+      // 一般同仁鎖定自己處室；管理員可自由選處室
+      if (!state.isAdmin) {
+        deptSelect.value = state.userProfile.department;
+        deptSelect.disabled = true;
+      } else {
+        deptSelect.disabled = false;
+      }
+
+      if (item) {
+        document.getElementById("item-modal-title").innerHTML = `<i data-lucide="pencil" class="w-5 h-5 text-brand-700"></i><span>編輯個資盤點項目</span>`;
+        document.getElementById("item-id").value = item.id;
+        deptSelect.value = item.department;
+        document.getElementById("item-section").value = item.unitSection || "";
+        document.getElementById("item-code").value = item.assetCode || "";
+        document.getElementById("item-name").value = item.fileName || "";
+        document.getElementById("item-purpose").value = item.purpose || "109 教育或訓練行政";
+        document.getElementById("item-sensitive").checked = Boolean(item.hasSensitiveData);
+        document.getElementById("item-count").value = item.dataCount || "100筆以下";
+        document.getElementById("item-location").value = item.storageLocation || "";
+        document.getElementById("item-retention").value = item.retentionPeriod || "";
+        document.getElementById("item-disposal").value = item.disposalMethod || "";
+        document.getElementById("item-status").value = item.reviewStatus || "confirmed";
+        document.getElementById("item-notes").value = item.notes || "";
+
+        // 勾選個資類別
+        document.querySelectorAll('input[name="dataCategory"]').forEach(cb => {
+          cb.checked = (item.dataCategories || []).includes(cb.value);
+        });
+        // 勾選保存媒體
+        document.querySelectorAll('input[name="storageFormat"]').forEach(cb => {
+          cb.checked = (item.storageFormat || []).includes(cb.value);
+        });
+      } else {
+        document.getElementById("item-modal-title").innerHTML = `<i data-lucide="file-plus-2" class="w-5 h-5 text-brand-700"></i><span>新增個資盤點項目（${state.selectedYear} 學年度）</span>`;
+        document.getElementById("item-id").value = "";
+        const defaultDept = state.isAdmin
+          ? (document.getElementById("filter-dept").value !== "ALL" ? document.getElementById("filter-dept").value : state.userProfile.department)
+          : state.userProfile.department;
+        deptSelect.value = defaultDept || DEPARTMENTS[0].name;
+        suggestAssetCode(deptSelect.value);
+        document.getElementById("item-status").value = "confirmed";
+      }
+
+      document.getElementById("modal-item-form").classList.remove("hidden");
+      lucide.createIcons({ nodes: [document.getElementById("modal-item-form")] });
+    }
+
+    document.getElementById("btn-add-item").addEventListener("click", () => openItemModal(null));
+    document.querySelectorAll(".btn-close-item-modal").forEach(btn => {
+      btn.addEventListener("click", () => document.getElementById("modal-item-form").classList.add("hidden"));
+    });
+
+    document.getElementById("form-item").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const selectedCategories = Array.from(document.querySelectorAll('input[name="dataCategory"]:checked')).map(c => c.value);
+      if (selectedCategories.length === 0) {
+        showToast("請至少勾選一項「包含之個人資料類別」！", "warning");
+        return;
+      }
+
+      const selectedFormats = Array.from(document.querySelectorAll('input[name="storageFormat"]:checked')).map(c => c.value);
+      if (selectedFormats.length === 0) {
+        showToast("請至少勾選一項「保存媒體」！", "warning");
+        return;
+      }
+
+      const id = document.getElementById("item-id").value;
+      const payload = {
+        year: state.selectedYear,
+        department: document.getElementById("item-dept").value,
+        unitSection: document.getElementById("item-section").value.trim(),
+        assetCode: document.getElementById("item-code").value.trim(),
+        fileName: document.getElementById("item-name").value.trim(),
+        purpose: document.getElementById("item-purpose").value,
+        dataCategories: selectedCategories,
+        hasSensitiveData: document.getElementById("item-sensitive").checked,
+        dataCount: document.getElementById("item-count").value,
+        storageFormat: selectedFormats,
+        storageLocation: document.getElementById("item-location").value.trim(),
+        retentionPeriod: document.getElementById("item-retention").value.trim(),
+        disposalMethod: document.getElementById("item-disposal").value.trim(),
+        reviewStatus: document.getElementById("item-status").value,
+        notes: document.getElementById("item-notes").value.trim(),
+        updatedBy: state.user.email
+      };
+
+      const saveBtn = document.getElementById("btn-save-item");
+      saveBtn.disabled = true;
+
+      try {
+        if (isDemoMode) {
+          if (id) {
+            const idx = window.__DEMO_DB__.findIndex(i => i.id === id);
+            if (idx !== -1) window.__DEMO_DB__[idx] = { ...window.__DEMO_DB__[idx], ...payload };
+          } else {
+            window.__DEMO_DB__.push({ id: "demo-" + Date.now(), ...payload });
+          }
+        } else {
+          if (id) {
+            await updateDoc(doc(db, "inventories", id), { ...payload, updatedAt: serverTimestamp() });
+          } else {
+            await addDoc(collection(db, "inventories"), {
+              ...payload,
+              createdBy: state.user.email,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp()
+            });
+          }
+        }
+        document.getElementById("modal-item-form").classList.add("hidden");
+        await loadInventoryItems();
+        showToast(id ? "已更新盤點項目！" : "已新增盤點項目！", "success");
+      } catch (err) {
+        console.error("儲存項目失敗:", err);
+        showToast(`儲存失敗：${err.message}`, "error");
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+
+    // =========================================================================
+    // 管理員後台：跨年度繼承 & 鎖定封存
+    // =========================================================================
+    document.getElementById("btn-admin-panel").addEventListener("click", () => {
+      renderAdminPanel();
+      document.getElementById("modal-admin").classList.remove("hidden");
+    });
+    document.getElementById("btn-close-admin").addEventListener("click", () => {
+      document.getElementById("modal-admin").classList.add("hidden");
+    });
+
+    function renderAdminPanel() {
+      const years = [...(state.systemConfig.availableYears || ["115"])].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+      const lockedYears = state.systemConfig.lockedYears || [];
+
+      // 預填下一個學年度建議值
+      const maxYear = Math.max(...years.map(y => parseInt(y, 10) || 115));
+      document.getElementById("admin-new-year-input").value = String(maxYear + 1);
+
+      // 繼承來源選單
+      const sourceSel = document.getElementById("admin-clone-source");
+      sourceSel.innerHTML = `<option value="NONE">不繼承（建立空白年度）</option>` +
+        years.map(y => `<option value="${y}">繼承「${y} 學年度」未廢止項目</option>`).join("");
+      sourceSel.value = years[0] || "NONE";
+
+      // 年度封存管理清單
+      const listEl = document.getElementById("admin-years-list");
+      listEl.innerHTML = years.map(y => {
+        const isLocked = lockedYears.includes(y);
+        const isDefault = state.systemConfig.currentYear === y;
+        return `
+          <div class="flex items-center justify-between px-4 py-3 bg-white text-sm">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-slate-800">${y} 學年度</span>
+              ${isDefault ? `<span class="text-[10px] font-bold bg-brand-100 text-brand-800 px-1.5 py-0.5 rounded">目前預設</span>` : ""}
+              ${isLocked ? `<span class="text-[10px] font-bold bg-slate-700 text-white px-1.5 py-0.5 rounded">已封存</span>` : `<span class="text-[10px] font-bold bg-emerald-100 text-emerald-700 px-1.5 py-0.5 rounded">填報中</span>`}
+            </div>
+            <div class="flex items-center gap-2">
+              ${!isDefault ? `<button type="button" data-year-action="set-default" data-year="${y}" class="text-xs font-semibold text-brand-700 hover:underline">設為預設</button>` : ""}
+              <button type="button" data-year-action="toggle-lock" data-year="${y}" class="text-xs font-semibold px-2.5 py-1 rounded-lg border ${isLocked ? 'border-emerald-300 text-emerald-700 hover:bg-emerald-50' : 'border-slate-300 text-slate-700 hover:bg-slate-100'}">
+                ${isLocked ? "解除封存" : "鎖定封存"}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    document.getElementById("admin-years-list").addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-year-action]");
+      if (!btn) return;
+      const action = btn.dataset.yearAction;
+      const year = btn.dataset.year;
+      let locked = [...(state.systemConfig.lockedYears || [])];
+
+      if (action === "toggle-lock") {
+        if (locked.includes(year)) {
+          locked = locked.filter(y => y !== year);
+        } else {
+          locked.push(year);
+        }
+        state.systemConfig.lockedYears = locked;
+      } else if (action === "set-default") {
+        state.systemConfig.currentYear = year;
+      }
+
+      try {
+        if (!isDemoMode) {
+          await setDoc(doc(db, "system_settings", "config"), state.systemConfig, { merge: true });
+        }
+        renderAdminPanel();
+        renderYearSelector();
+        renderTable();
+        showToast("已更新學年度設定！", "success");
+      } catch (err) {
+        showToast(`更新失敗：${err.message}`, "error");
+      }
+    });
+
+    // 建立新學年度並一鍵複製上年度資料
+    document.getElementById("btn-create-new-year").addEventListener("click", async () => {
+      const newYear = document.getElementById("admin-new-year-input").value.trim();
+      const sourceYear = document.getElementById("admin-clone-source").value;
+
+      if (!newYear) {
+        showToast("請輸入新學年度名稱（例如：116）！", "warning");
+        return;
+      }
+      if ((state.systemConfig.availableYears || []).includes(newYear)) {
+        showToast(`${newYear} 學年度已經存在囉！`, "warning");
+        return;
+      }
+
+      const btn = document.getElementById("btn-create-new-year");
+      btn.disabled = true;
+
+      try {
+        let clonedCount = 0;
+        if (sourceYear !== "NONE") {
+          if (isDemoMode) {
+            const sourceItems = window.__DEMO_DB__.filter(i => i.year === sourceYear && i.reviewStatus !== "deprecated");
+            sourceItems.forEach((src, idx) => {
+              window.__DEMO_DB__.push({
+                ...src,
+                id: `demo-${newYear}-${Date.now()}-${idx}`,
+                year: newYear,
+                reviewStatus: "pending"
+              });
+            });
+            clonedCount = sourceItems.length;
+          } else {
+            const q = query(collection(db, "inventories"), where("year", "==", sourceYear));
+            const snap = await getDocs(q);
+            const activeDocs = snap.docs.filter(d => d.data().reviewStatus !== "deprecated");
+
+            // Firestore batch 單次上限 500 筆，以 450 筆為一組安全寫入
+            for (let i = 0; i < activeDocs.length; i += 450) {
+              const batch = writeBatch(db);
+              const chunk = activeDocs.slice(i, i + 450);
+              chunk.forEach(srcDoc => {
+                const newRef = doc(collection(db, "inventories"));
+                batch.set(newRef, {
+                  ...srcDoc.data(),
+                  year: newYear,
+                  reviewStatus: "pending",
+                  clonedFromYear: sourceYear,
+                  updatedBy: state.user.email,
+                  updatedAt: serverTimestamp()
+                });
+              });
+              await batch.commit();
+            }
+            clonedCount = activeDocs.length;
+          }
+        }
+
+        // 更新系統年度清單並自動切換為預設年度
+        state.systemConfig.availableYears = [...(state.systemConfig.availableYears || []), newYear];
+        state.systemConfig.currentYear = newYear;
+
+        if (!isDemoMode) {
+          await setDoc(doc(db, "system_settings", "config"), state.systemConfig, { merge: true });
+        }
+
+        state.selectedYear = newYear;
+        renderAdminPanel();
+        renderYearSelector();
+        await loadInventoryItems();
+        document.getElementById("modal-admin").classList.add("hidden");
+
+        showToast(
+          sourceYear !== "NONE"
+            ? `已建立 ${newYear} 學年度，並成功繼承 ${clonedCount} 筆資料（設為待確認）！`
+            : `已建立空白的 ${newYear} 學年度！`,
+          "success"
+        );
+      } catch (err) {
+        console.error("建立新年度失敗:", err);
+        showToast(`建立失敗：${err.message}`, "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // =========================================================================
+    // 匯出 Excel 相容 CSV (含 UTF-8 BOM 防亂碼)
+    // =========================================================================
+    document.getElementById("btn-export-csv").addEventListener("click", () => {
+      const rows = getFilteredItems();
+      if (rows.length === 0) {
+        showToast("目前畫面上沒有可匯出的資料。", "warning");
+        return;
+      }
+
+      const headers = [
+        "學年度", "檢核狀態", "檔案編號", "保管處室", "組別/承辦業務",
+        "個資檔案名稱", "特定目的", "個人資料類別", "含特種敏感個資",
+        "約略筆數", "保存媒體", "存放地點與防護措施", "保存期限", "銷毀方式", "備註"
+      ];
+
+      const statusTextMap = {
+        confirmed: "已確認完成",
+        pending: "待本年度確認",
+        deprecated: "已廢止停用"
+      };
+
+      const csvEscape = (val) => {
+        const str = String(val ?? "").replace(/"/g, '""');
+        return `"${str}"`;
+      };
+
+      const lines = [
+        headers.map(csvEscape).join(","),
+        ...rows.map(r => [
+          r.year,
+          statusTextMap[r.reviewStatus] || r.reviewStatus,
+          r.assetCode,
+          r.department,
+          r.unitSection,
+          r.fileName,
+          r.purpose,
+          (r.dataCategories || []).join("；"),
+          r.hasSensitiveData ? "是（第6條特種個資）" : "否",
+          r.dataCount || "",
+          Array.isArray(r.storageFormat) ? r.storageFormat.join("、") : (r.storageFormat || ""),
+          r.storageLocation,
+          r.retentionPeriod,
+          r.disposalMethod,
+          r.notes || ""
+        ].map(csvEscape).join(","))
+      ];
+
+      // 加上 \uFEFF BOM，確保 Windows Excel 直接點開中文不亂碼
+      const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const deptLabel = document.getElementById("filter-dept").value === "ALL" ? "全校" : document.getElementById("filter-dept").value;
+      a.href = url;
+      a.download = `長榮女中_${state.selectedYear}學年度_個資盤點清冊_${deptLabel}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`已匯出 ${rows.length} 筆盤點資料！`, "success");
+    });
+
+    // =========================================================================
+    // 其他事件綁定 (篩選、切換年度、安全規則視窗、收合進度)
+    // =========================================================================
+    document.getElementById("year-selector").addEventListener("change", async (e) => {
+      state.selectedYear = e.target.value;
+      updateLockStateUI();
+      await loadInventoryItems();
+    });
+
+    document.getElementById("filter-dept").addEventListener("change", renderTable);
+    document.getElementById("filter-status").addEventListener("change", renderTable);
+    document.getElementById("filter-search").addEventListener("input", renderTable);
+
+    // 確認視窗按鈕
+    document.getElementById("btn-confirm-cancel").addEventListener("click", closeConfirmModal);
+    document.getElementById("btn-confirm-ok").addEventListener("click", async () => {
+      const cb = state.confirmCallback;
+      closeConfirmModal();
+      if (cb) await cb();
+    });
+
+    // 管理員各處室進度卡片收合
+    document.getElementById("toggle-dept-progress").addEventListener("click", () => {
+      const grid = document.getElementById("admin-dept-progress-grid");
+      const chevron = document.getElementById("dept-progress-chevron");
+      grid.classList.toggle("hidden");
+      chevron.classList.toggle("rotate-180");
+    });
+
+    // Firestore 安全規則檢視與一鍵複製
+    const openRulesModal = () => document.getElementById("modal-rules").classList.remove("hidden");
+    document.getElementById("btn-open-rules-from-login").addEventListener("click", openRulesModal);
+    document.getElementById("btn-open-rules-from-admin").addEventListener("click", openRulesModal);
+    document.getElementById("btn-close-rules").addEventListener("click", () => {
+      document.getElementById("modal-rules").classList.add("hidden");
+    });
+    document.getElementById("btn-copy-rules").addEventListener("click", async () => {
+      const text = document.getElementById("firestore-rules-code").textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast("已複製 Firestore 安全規則！請貼到 Firebase 控制台發布。", "success");
+      } catch {
+        showToast("複製失敗，請手動反白上方程式碼複製。", "warning");
+      }
+    });
+
+    // 啟動初始化
+    initStaticControls();
+    lucide.createIcons();
+  </script>
+</body>
+</html>
