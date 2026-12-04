@@ -13,10 +13,9 @@ export const ADMIN_EMAILS = [
   "kaojhih@ckgsh.tn.edu.tw",
 ];
 
-// 11 個處室／單位與檔案編號字首（已補上資訊組）
+// 10 個處室與檔案編號字首（資訊組已歸入總務處底下）
 export const DEPARTMENTS = [
   { name: "教務處", prefix: "ACA" },
-  { name: "資訊組", prefix: "INF" },
   { name: "學務處", prefix: "STU" },
   { name: "總務處", prefix: "GEN" },
   { name: "實習處", prefix: "INT" },
@@ -28,7 +27,7 @@ export const DEPARTMENTS = [
   { name: "校牧室", prefix: "CHA" },
 ];
 
-// 蒐集之特定目的（法務部常用校園代號；未列出者可於表單選擇手動輸入）
+// 蒐集之特定目的（法務部常用校園代號；未列出者可於表單手動輸入）
 export const PURPOSE_OPTIONS = [
   "109 教育或訓練行政",
   "158 學生(員)資料管理",
@@ -42,7 +41,7 @@ export const PURPOSE_OPTIONS = [
   "176 其他自然人基於正當性目的之蒐集處理利用",
 ];
 
-// 蒐集依據（法規依據：涵蓋教育法規與私校適用之個資法第19條等；未列出者可手動輸入）
+// 蒐集依據（法規依據；未列出者可於表單手動輸入）
 export const LEGAL_BASIS_OPTIONS = [
   "法律明文規定（如高級中等教育法、教師法、勞基法等｜個資法第19條第1項第1款）",
   "與當事人有契約或類似契約之關係（如入學註冊、聘僱、採購契約｜個資法第19條第1項第2款）",
@@ -69,7 +68,7 @@ export const DERIVATION_METHODS = [
   "經校內會議、評審、考核或輔導紀錄彙整產出",
 ];
 
-// 法務部個資類別白話文對照表（未列出者可於表單下方勾選自訂輸入）
+// 法務部個資類別白話文對照表
 export const DATA_CATEGORIES = [
   { code: "C001 辨識個人者", desc: "姓名、電話、地址、Email、相片等" },
   { code: "C002 辨識財務者", desc: "銀行帳號、薪轉帳戶、信用卡號等" },
@@ -101,9 +100,10 @@ export const STORAGE_FORMATS = [
   "NAS/外接硬碟",
 ];
 
+// 對齊校內風險評鑑「財務影響 (1~4分)」之筆數區間標準
 export const DATA_COUNT_OPTIONS = [
-  "100筆以下",
-  "101~1,000筆",
-  "1,001~5,000筆",
-  "5,001筆以上",
+  "未滿500筆",
+  "500筆(含)~2,000筆以內",
+  "2,000筆(含)~15,000筆以內",
+  "15,000筆以上",
 ];

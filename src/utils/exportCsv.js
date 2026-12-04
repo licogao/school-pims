@@ -1,3 +1,7 @@
+/**
+ * 匯出「個資盤點清冊」Excel 相容 CSV（含 UTF-8 BOM 防亂碼）
+ * 已同步納入作業流程、是否委外與委外廠商欄位
+ */
 export function exportInventoryToCsv(rows, selectedYear, deptLabel) {
   const headers = [
     '學年度',
@@ -6,6 +10,7 @@ export function exportInventoryToCsv(rows, selectedYear, deptLabel) {
     '保管處室/單位',
     '組別/承辦業務',
     '填報人',
+    '作業流程',
     '個資檔案名稱',
     '資料來源屬性',
     '蒐集或衍生方法',
@@ -13,6 +18,8 @@ export function exportInventoryToCsv(rows, selectedYear, deptLabel) {
     '特定目的',
     '個人資料類別',
     '含特種敏感個資',
+    '是否委外',
+    '委外廠商',
     '內部傳送',
     '外部傳送',
     '資料利用與揭露',
@@ -42,6 +49,7 @@ export function exportInventoryToCsv(rows, selectedYear, deptLabel) {
         r.department,
         r.unitSection,
         r.createdByName || r.createdBy || '',
+        r.workflow || '',
         r.fileName,
         r.sourceType === 'derived' ? '衍生資料' : '原始資料',
         r.sourceMethod || '',
@@ -49,6 +57,8 @@ export function exportInventoryToCsv(rows, selectedYear, deptLabel) {
         r.purpose,
         (r.dataCategories || []).join('；'),
         r.hasSensitiveData ? '是（第6條特種個資）' : '否',
+        r.isOutsourced ? '是' : '否',
+        r.isOutsourced ? r.outsourceVendor || '' : '',
         r.hasInternalTransfer ? `有：${r.internalTransferDetail || ''}` : '無',
         r.hasExternalTransfer ? `有：${r.externalTransferDetail || ''}` : '無',
         Array.isArray(r.utilizationMethods) && r.utilizationMethods.length > 0
