@@ -37,6 +37,7 @@ import ItemFormModal from './components/ItemFormModal';
 import AdminModal from './components/AdminModal';
 import ConfirmModal from './components/ConfirmModal';
 import ImportCsvModal from './components/ImportCsvModal';
+import PrintReportModal from './components/PrintReportModal';
 import RiskManagementView from './components/risk/RiskManagementView';
 import RiskAssessModal from './components/risk/RiskAssessModal';
 
@@ -70,6 +71,7 @@ export default function App() {
   const [riskModalItem, setRiskModalItem] = useState(null);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [printModal, setPrintModal] = useState({ open: false, type: 'inventory', rows: [] });
   const [confirmState, setConfirmState] = useState({
     open: false,
     title: '',
@@ -266,7 +268,7 @@ export default function App() {
     }
   };
 
-  // 儲存個資風險評鑑結果（直接寫入該筆盤點文件的 riskAssessment 欄位）
+  // 儲存個資風險評鑑結果
   const handleSaveRiskAssessment = async (itemId, riskAssessment) => {
     const target = items.find((i) => i.id === itemId);
     if (!isAdmin && target?.createdBy !== user.email) {
@@ -330,7 +332,7 @@ export default function App() {
     });
   };
 
-  // 管理員批次匯入舊資料（CSV 含盤點與風險評鑑）
+  // 批次匯入舊資料（CSV 含盤點與風險評鑑）
   const handleBatchImport = async (docsList) => {
     if (!isAdmin || !docsList?.length) return;
     try {
@@ -353,7 +355,7 @@ export default function App() {
     }
   };
 
-  // 管理員建立新學年度（支援一鍵繼承上年度未廢止項目）
+  // 建立新學年度
   const handleCreateYear = async (newYear, sourceYear) => {
     if (!newYear) return showToast('請輸入新學年度名稱！', 'warning');
     if ((systemConfig.availableYears || []).includes(newYear)) {
@@ -406,7 +408,7 @@ export default function App() {
     }
   };
 
-  // 管理員刪除指定學年度（連同該年度所有盤點與風險評鑑資料一併清除）
+  // 管理員刪除指定學年度
   const handleDeleteYear = (targetYear) => {
     const years = systemConfig.availableYears || [];
     if (years.length <= 1) {
@@ -640,6 +642,12 @@ export default function App() {
                     exportInventoryToCsv(filteredItems, selectedYear, exportLabel);
                     showToast(`已匯出 ${filteredItems.length} 筆盤點資料！`, 'success');
                   }}
+                  onPrintReport={() => {
+                    if (!filteredItems.length) {
+                      return showToast('目前畫面上沒有可列印的盤點資料。', 'warning');
+                    }
+                    setPrintModal({ open: true, type: 'inventory', rows: filteredItems });
+                  }}
                   onOpenImport={() => setImportModalOpen(true)}
                   onAddItem={() => setItemModal({ open: true, item: null, cloneSource: null })}
                   onQuickConfirm={handleQuickConfirm}
@@ -671,6 +679,12 @@ export default function App() {
                     : `${userProfile?.department || '個人'}_${displayUserName}`;
                   exportRiskAssessmentToCsv(rows, selectedYear, scopeLabel);
                   showToast(`已匯出 ${rows.length} 筆風險評鑑彙整表！`, 'success');
+                }}
+                onPrintRiskReport={(rows) => {
+                  if (!rows.length) {
+                    return showToast('目前畫面上沒有可列印的風險評鑑資料。', 'warning');
+                  }
+                  setPrintModal({ open: true, type: 'risk', rows });
                 }}
               />
             )}
@@ -756,6 +770,23 @@ export default function App() {
         existingItems={items}
         onImport={handleBatchImport}
         onClose={() => setImportModalOpen(false)}
+        showToast={showToast}
+      />
+
+      <PrintReportModal
+        isOpen={printModal.open}
+        reportType={printModal.type}
+        rows={printModal.rows}
+        selectedYear={selectedYear}
+        isAdmin={isAdmin}
+        defaultUnitTitle={
+          isAdmin
+            ? filterDept === 'ALL'
+              ? '全校各處室彙整'
+              : filterDept
+            : userProfile?.department || '本處室'
+        }
+        onClose={() => setPrintModal((p) => ({ ...p, open: false }))}
         showToast={showToast}
       />
     </div>

@@ -2,6 +2,7 @@ import {
   Search,
   Download,
   Upload,
+  Printer,
   Plus,
   Inbox,
   Check,
@@ -32,6 +33,7 @@ export default function InventorySection({
   onFilterSearchChange,
   filteredItems = [],
   onExportCsv,
+  onPrintReport,
   onOpenImport,
   onAddItem,
   onQuickConfirm,
@@ -112,6 +114,15 @@ export default function InventorySection({
           >
             <Download className="w-4 h-4 text-emerald-600" />
             <span>匯出 Excel (CSV)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onPrintReport}
+            className="flex items-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-sm font-semibold px-3.5 py-2 rounded-lg cursor-pointer transition-colors"
+          >
+            <Printer className="w-4 h-4 text-brand-700" />
+            <span>列印核章報表</span>
           </button>
 
           {!readonly && (

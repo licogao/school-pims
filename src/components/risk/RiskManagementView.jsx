@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Search,
   Download,
+  Printer,
   ClipboardCheck,
   Inbox,
 } from 'lucide-react';
@@ -14,7 +15,6 @@ import { HIGH_RISK_THRESHOLD, getRiskLevel } from '../../config/riskConstants';
 
 /**
  * 個資風險管理主畫面元件
- * 直接連動當年度有效個資盤點資產，顯示評鑑進度、風險分數與「開始評鑑」操作
  */
 export default function RiskManagementView({
   activeItems = [],
@@ -26,6 +26,7 @@ export default function RiskManagementView({
   onFilterDeptChange,
   onAssessItem,
   onExportRiskCsv,
+  onPrintRiskReport,
 }) {
   const [riskFilter, setRiskFilter] = useState('ALL');
   const [searchText, setSearchText] = useState('');
@@ -123,7 +124,7 @@ export default function RiskManagementView({
         </div>
       </div>
 
-      {/* 工具列：處室篩選、風險等級篩選、搜尋、匯出彙整表 */}
+      {/* 工具列 */}
       <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-sm flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5 flex-1">
           <select
@@ -169,20 +170,31 @@ export default function RiskManagementView({
               type="text"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
-              placeholder="搜尋檔案名稱、編號或改善對策..."
+              placeholder="搜尋檔案名稱、編號、組別或改善對策..."
               className="w-full bg-slate-50 border border-slate-200 text-sm rounded-lg pl-9 pr-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:bg-white"
             />
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onExportRiskCsv(filteredList)}
-          className="flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-sm font-semibold px-4 py-2 rounded-lg cursor-pointer shrink-0"
-        >
-          <Download className="w-4 h-4 text-amber-600" />
-          <span>匯出風險評鑑彙整表 (CSV)</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => onExportRiskCsv(filteredList)}
+            className="flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-sm font-semibold px-4 py-2 rounded-lg cursor-pointer"
+          >
+            <Download className="w-4 h-4 text-amber-600" />
+            <span>匯出風險評鑑彙整表 (CSV)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onPrintRiskReport(filteredList)}
+            className="flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-sm font-semibold px-4 py-2 rounded-lg cursor-pointer"
+          >
+            <Printer className="w-4 h-4 text-amber-700" />
+            <span>列印核章報表</span>
+          </button>
+        </div>
       </div>
 
       {/* 風險評鑑清單表格 */}
