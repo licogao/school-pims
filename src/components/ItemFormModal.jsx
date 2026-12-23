@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   FilePlus2,
   Pencil,
   Copy,
+  Plus,
   X,
   Save,
   ChevronLeft,
@@ -35,6 +36,41 @@ import {
 const CUSTOM_VALUE = '__CUSTOM__';
 const PRESET_CODES = DATA_CATEGORIES.map((c) => c.code);
 
+const splitMultiInput = (txt) =>
+  String(txt || '')
+    .split(/[；;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+function parseSavedMultiValues(rawStr, savedList, presetOptions) {
+  if (Array.isArray(savedList) && savedList.length > 0) {
+    return {
+      presets: savedList.filter((v) => presetOptions.includes(v)),
+      customs: savedList.filter((v) => !presetOptions.includes(v)),
+    };
+  }
+  let remaining = String(rawStr || '').trim();
+  if (!remaining) return { presets: [], customs: [] };
+
+  const presets = [];
+  presetOptions.forEach((opt) => {
+    if (remaining.includes(opt)) {
+      presets.push(opt);
+      remaining = remaining.split(opt).join('；');
+    }
+  });
+
+  const customs = remaining
+    .split(/[；;\n]+|、(?=\s*\d{3}\b)/)
+    .map((s) => s.replace(/^[、,，\s]+|[、,，\s]+$/g, '').trim())
+    .filter(Boolean);
+
+  return {
+    presets,
+    customs: [...new Set(customs)],
+  };
+}
+
 const STEPS = [
   { step: 1, title: '承辦單位' },
   { step: 2, title: '名稱與來源' },
@@ -43,7 +79,6 @@ const STEPS = [
   { step: 5, title: '保管與銷毀' },
 ];
 
-// 統一放大版樣式（方便長輩閱讀與點擊）
 const labelCls = 'block text-base font-bold text-slate-800 mb-2';
 const inputCls =
   'w-full border border-slate-300 rounded-xl px-4 py-3 text-base bg-white disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-500';
@@ -66,6 +101,7 @@ export default function ItemFormModal({
   const [viewMode, setViewMode] = useState('wizard');
   const [currentStep, setCurrentStep] = useState(1);
   const [saving, setSaving] = useState(false);
+  const sectionInputRef = useRef(null);
 
   const [form, setForm] = useState({
     department: defaultDept || DEPARTMENTS[0].name,
@@ -73,13 +109,15 @@ export default function ItemFormModal({
     assetCode: '',
     workflow: '',
     fileName: '',
-    purposeSelect: PURPOSE_OPTIONS[0],
-    customPurpose: '',
+    selectedPurposes: [PURPOSE_OPTIONS[0]],
+    customPurposes: [],
+    purposeInput: '',
     sourceType: 'original',
     sourceMethodSelect: COLLECTION_METHODS[0],
     customSourceMethod: '',
-    legalBasisSelect: LEGAL_BASIS_OPTIONS[0],
-    customLegalBasis: '',
+    selectedLegalBases: [LEGAL_BASIS_OPTIONS[0]],
+    customLegalBases: [],
+    legalBasisInput: '',
     dataCategories: [],
     hasCustomCategory: false,
     customCategoryText: '',
@@ -102,7 +140,6 @@ export default function ItemFormModal({
     notes: '',
   });
 
-  // 自動帶出登入者姓名（優先使用設定檔姓名，其次 Google 帳號姓名或信箱前綴）
   const resolvedReporterName =
     editingItem?.createdByName ||
     currentUserInfo?.name ||
@@ -110,7 +147,6 @@ export default function ItemFormModal({
     (currentUserInfo?.email ? currentUserInfo.email.split('@')[0] : '') ||
     '校內同仁';
 
-  // 自動配發處室檔案編號
   const generateCode = (deptName) => {
     const deptObj = DEPARTMENTS.find((d) => d.name === deptName) || { prefix: 'DOC' };
     const nums = existingItems
@@ -125,16 +161,30 @@ export default function ItemFormModal({
     const src = editingItem || cloningItem;
     const isCloning = Boolean(!editingItem && cloningItem);
 
-    // 新增時預設走 5 步驟引導；編輯或複製時預設一頁式完整呈現
     setViewMode(src ? 'all' : 'wizard');
     setCurrentStep(1);
 
     if (src) {
-      const savedPurpose = src.purpose || PURPOSE_OPTIONS[0];
+      const parsedPurposes = parseSavedMultiValues(
+        src.purpose,
+        src.purposeList,
+        PURPOSE_OPTIONS
+      );
+      const hasAnyPurpose =
+        parsedPurposes.presets.length + parsedPurposes.customs.length > 0;
+
       const savedType = src.sourceType === 'derived' ? 'derived' : 'original';
       const pool = savedType === 'derived' ? DERIVATION_METHODS : COLLECTION_METHODS;
       const savedMethod = src.sourceMethod || pool[0];
-      const savedLegal = src.legalBasis || LEGAL_BASIS_OPTIONS[0];
+
+      const parsedLegals = parseSavedMultiValues(
+        src.legalBasis,
+        src.legalBasisList,
+        LEGAL_BASIS_OPTIONS
+      );
+      const hasAnyLegal =
+        parsedLegals.presets.length + parsedLegals.customs.length > 0;
+
       const cats = Array.isArray(src.dataCategories) ? src.dataCategories : [];
       const utils =
         Array.isArray(src.utilizationMethods) && src.utilizationMethods.length
@@ -152,13 +202,15 @@ export default function ItemFormModal({
         assetCode: isCloning ? generateCode(targetDept) : src.assetCode || '',
         workflow: src.workflow || '',
         fileName: isCloning ? `${src.fileName || ''}（複製）` : src.fileName || '',
-        purposeSelect: PURPOSE_OPTIONS.includes(savedPurpose) ? savedPurpose : CUSTOM_VALUE,
-        customPurpose: PURPOSE_OPTIONS.includes(savedPurpose) ? '' : savedPurpose,
+        selectedPurposes: hasAnyPurpose ? parsedPurposes.presets : [PURPOSE_OPTIONS[0]],
+        customPurposes: parsedPurposes.customs,
+        purposeInput: '',
         sourceType: savedType,
         sourceMethodSelect: pool.includes(savedMethod) ? savedMethod : CUSTOM_VALUE,
         customSourceMethod: pool.includes(savedMethod) ? '' : savedMethod,
-        legalBasisSelect: LEGAL_BASIS_OPTIONS.includes(savedLegal) ? savedLegal : CUSTOM_VALUE,
-        customLegalBasis: LEGAL_BASIS_OPTIONS.includes(savedLegal) ? '' : savedLegal,
+        selectedLegalBases: hasAnyLegal ? parsedLegals.presets : [LEGAL_BASIS_OPTIONS[0]],
+        customLegalBases: parsedLegals.customs,
+        legalBasisInput: '',
         dataCategories: cats.filter((c) => PRESET_CODES.includes(c)),
         hasCustomCategory: cats.some((c) => !PRESET_CODES.includes(c)),
         customCategoryText: cats.filter((c) => !PRESET_CODES.includes(c)).join('、'),
@@ -188,13 +240,15 @@ export default function ItemFormModal({
         assetCode: generateCode(targetDept),
         workflow: '',
         fileName: '',
-        purposeSelect: PURPOSE_OPTIONS[0],
-        customPurpose: '',
+        selectedPurposes: [PURPOSE_OPTIONS[0]],
+        customPurposes: [],
+        purposeInput: '',
         sourceType: 'original',
         sourceMethodSelect: COLLECTION_METHODS[0],
         customSourceMethod: '',
-        legalBasisSelect: LEGAL_BASIS_OPTIONS[0],
-        customLegalBasis: '',
+        selectedLegalBases: [LEGAL_BASIS_OPTIONS[0]],
+        customLegalBases: [],
+        legalBasisInput: '',
         dataCategories: [],
         hasCustomCategory: false,
         customCategoryText: '',
@@ -230,7 +284,6 @@ export default function ItemFormModal({
   const toggleItem = (list, val) =>
     list.includes(val) ? list.filter((x) => x !== val) : [...list, val];
 
-  // 點擊快選標籤自動填入（已有文字時自動用分號串接）
   const appendChipText = (field, text) => {
     setForm((p) => {
       const cur = p[field].trim();
@@ -239,7 +292,50 @@ export default function ItemFormModal({
     });
   };
 
-  // 分步防呆驗證
+  const handleAddCustomPurpose = () => {
+    const entries = splitMultiInput(form.purposeInput);
+    if (!entries.length) return;
+    setForm((prev) => {
+      const nextPresets = [...prev.selectedPurposes];
+      const nextCustoms = [...prev.customPurposes];
+      entries.forEach((item) => {
+        if (PURPOSE_OPTIONS.includes(item)) {
+          if (!nextPresets.includes(item)) nextPresets.push(item);
+        } else if (!nextCustoms.includes(item)) {
+          nextCustoms.push(item);
+        }
+      });
+      return {
+        ...prev,
+        selectedPurposes: nextPresets,
+        customPurposes: nextCustoms,
+        purposeInput: '',
+      };
+    });
+  };
+
+  const handleAddCustomLegalBasis = () => {
+    const entries = splitMultiInput(form.legalBasisInput);
+    if (!entries.length) return;
+    setForm((prev) => {
+      const nextPresets = [...prev.selectedLegalBases];
+      const nextCustoms = [...prev.customLegalBases];
+      entries.forEach((item) => {
+        if (LEGAL_BASIS_OPTIONS.includes(item)) {
+          if (!nextPresets.includes(item)) nextPresets.push(item);
+        } else if (!nextCustoms.includes(item)) {
+          nextCustoms.push(item);
+        }
+      });
+      return {
+        ...prev,
+        selectedLegalBases: nextPresets,
+        customLegalBases: nextCustoms,
+        legalBasisInput: '',
+      };
+    });
+  };
+
   const validateStep = (step) => {
     if (step === 1 && (!form.unitSection.trim() || !form.assetCode.trim())) {
       showToast('請填寫或點選「組別／業務名稱」！', 'warning');
@@ -250,17 +346,33 @@ export default function ItemFormModal({
         showToast('請輸入「個資檔案名稱」！', 'warning');
         return false;
       }
-      const p = form.purposeSelect === CUSTOM_VALUE ? form.customPurpose.trim() : form.purposeSelect;
       const m =
         form.sourceMethodSelect === CUSTOM_VALUE
           ? form.customSourceMethod.trim()
           : form.sourceMethodSelect;
-      const l =
-        form.legalBasisSelect === CUSTOM_VALUE ? form.customLegalBasis.trim() : form.legalBasisSelect;
-      if (!p || !m || !l) {
-        showToast('請完整填寫自訂說明欄位！', 'warning');
+      if (!m) {
+        showToast('請完整填寫自訂取得／加工方式！', 'warning');
         return false;
       }
+
+      const pendingPurposes = splitMultiInput(form.purposeInput);
+      const totalPurposes =
+        form.selectedPurposes.length + form.customPurposes.length + pendingPurposes.length;
+      if (totalPurposes === 0) {
+        showToast('請至少勾選或新增一項「蒐集目的」！', 'warning');
+        return false;
+      }
+
+      const pendingLegals = splitMultiInput(form.legalBasisInput);
+      const totalLegals =
+        form.selectedLegalBases.length + form.customLegalBases.length + pendingLegals.length;
+      if (totalLegals === 0) {
+        showToast('請至少勾選或新增一項「法規依據」！', 'warning');
+        return false;
+      }
+
+      if (pendingPurposes.length > 0) handleAddCustomPurpose();
+      if (pendingLegals.length > 0) handleAddCustomLegalBasis();
     }
     if (step === 3) {
       const customCats = form.hasCustomCategory ? splitCustom(form.customCategoryText) : [];
@@ -316,6 +428,20 @@ export default function ItemFormModal({
 
     const customCats = form.hasCustomCategory ? splitCustom(form.customCategoryText) : [];
     const customUtils = form.hasCustomUtilization ? splitCustom(form.customUtilizationText) : [];
+    const finalPurposes = [
+      ...new Set([
+        ...form.selectedPurposes,
+        ...form.customPurposes,
+        ...splitMultiInput(form.purposeInput),
+      ]),
+    ];
+    const finalLegalBases = [
+      ...new Set([
+        ...form.selectedLegalBases,
+        ...form.customLegalBases,
+        ...splitMultiInput(form.legalBasisInput),
+      ]),
+    ];
 
     setSaving(true);
     try {
@@ -325,16 +451,15 @@ export default function ItemFormModal({
         assetCode: form.assetCode.trim(),
         workflow: form.workflow.trim(),
         fileName: form.fileName.trim(),
-        purpose: form.purposeSelect === CUSTOM_VALUE ? form.customPurpose.trim() : form.purposeSelect,
+        purpose: finalPurposes.join('；'),
+        purposeList: finalPurposes,
         sourceType: form.sourceType,
         sourceMethod:
           form.sourceMethodSelect === CUSTOM_VALUE
             ? form.customSourceMethod.trim()
             : form.sourceMethodSelect,
-        legalBasis:
-          form.legalBasisSelect === CUSTOM_VALUE
-            ? form.customLegalBasis.trim()
-            : form.legalBasisSelect,
+        legalBasis: finalLegalBases.join('；'),
+        legalBasisList: finalLegalBases,
         dataCategories: [...new Set([...form.dataCategories, ...customCats])],
         hasSensitiveData: form.hasSensitiveData,
         hasInternalTransfer: form.hasInternalTransfer,
@@ -359,7 +484,6 @@ export default function ItemFormModal({
 
   const methodOptions = form.sourceType === 'derived' ? DERIVATION_METHODS : COLLECTION_METHODS;
 
-  // Step 1: 承辦單位
   const renderStep1 = () => (
     <div className="space-y-6">
       {viewMode === 'wizard' && (
@@ -411,6 +535,7 @@ export default function ItemFormModal({
             組別／承辦業務 <span className="text-rose-500">*</span>
           </label>
           <input
+            ref={sectionInputRef}
             type="text"
             value={form.unitSection}
             onChange={(e) => setForm({ ...form, unitSection: e.target.value })}
@@ -423,7 +548,17 @@ export default function ItemFormModal({
                 <button
                   key={sec}
                   type="button"
-                  onClick={() => setForm({ ...form, unitSection: sec })}
+                  onClick={() => {
+                    if (sec === '其他') {
+                      setForm((prev) => ({
+                        ...prev,
+                        unitSection: prev.unitSection === '其他' ? '' : prev.unitSection,
+                      }));
+                      sectionInputRef.current?.focus();
+                      return;
+                    }
+                    setForm({ ...form, unitSection: sec });
+                  }}
                   className={
                     form.unitSection === sec
                       ? 'text-sm px-3.5 py-1.5 rounded-full bg-brand-700 text-white font-bold cursor-pointer'
@@ -440,7 +575,6 @@ export default function ItemFormModal({
     </div>
   );
 
-  // Step 2: 名稱與來源
   const renderStep2 = () => (
     <div className="space-y-6">
       {viewMode === 'wizard' && (
@@ -531,61 +665,190 @@ export default function ItemFormModal({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-        <div>
-          <label className={labelCls}>蒐集目的</label>
-          <select
-            value={form.purposeSelect}
-            onChange={(e) => setForm({ ...form, purposeSelect: e.target.value })}
-            className={inputCls}
-          >
-            {PURPOSE_OPTIONS.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-            <option value={CUSTOM_VALUE}>✏️ 其他目的（手動輸入）</option>
-          </select>
-          {form.purposeSelect === CUSTOM_VALUE && (
-            <input
-              type="text"
-              value={form.customPurpose}
-              onChange={(e) => setForm({ ...form, customPurpose: e.target.value })}
-              placeholder="請輸入目的..."
-              className={`${inputCls} mt-2`}
-            />
-          )}
+      <div className="border border-slate-200 rounded-2xl p-5 bg-white space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="text-base font-bold text-slate-800">
+            蒐集目的（可複選，亦可手動新增多筆） <span className="text-rose-500">*</span>
+          </label>
+          <span className="text-xs font-bold px-3 py-1 rounded-full bg-brand-100 text-brand-900">
+            已選 {form.selectedPurposes.length + form.customPurposes.length} 項
+          </span>
         </div>
 
-        <div>
-          <label className={labelCls}>法規依據</label>
-          <select
-            value={form.legalBasisSelect}
-            onChange={(e) => setForm({ ...form, legalBasisSelect: e.target.value })}
-            className={inputCls}
-          >
-            {LEGAL_BASIS_OPTIONS.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {PURPOSE_OPTIONS.map((p) => {
+            const checked = form.selectedPurposes.includes(p);
+            return (
+              <label
+                key={p}
+                className={`flex items-center gap-3 border rounded-xl px-3.5 py-2.5 cursor-pointer transition-all text-sm font-semibold ${
+                  checked
+                    ? 'border-brand-600 bg-brand-50/70 text-brand-900'
+                    : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:border-brand-300'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      selectedPurposes: toggleItem(prev.selectedPurposes, p),
+                    }))
+                  }
+                  className="w-4 h-4 rounded text-brand-600 shrink-0"
+                />
+                <span className="leading-snug">{p}</span>
+              </label>
+            );
+          })}
+        </div>
+
+        {form.customPurposes.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <span className="text-xs font-bold text-slate-500">已新增自訂目的：</span>
+            {form.customPurposes.map((cp) => (
+              <span
+                key={cp}
+                className="inline-flex items-center gap-1.5 bg-teal-50 border border-teal-300 text-brand-900 text-sm font-bold px-3 py-1 rounded-full"
+              >
+                <span>{cp}</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      customPurposes: prev.customPurposes.filter((x) => x !== cp),
+                    }))
+                  }
+                  className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                  title="移除此項目"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </span>
             ))}
-            <option value={CUSTOM_VALUE}>✏️ 其他法規（手動輸入）</option>
-          </select>
-          {form.legalBasisSelect === CUSTOM_VALUE && (
-            <input
-              type="text"
-              value={form.customLegalBasis}
-              onChange={(e) => setForm({ ...form, customLegalBasis: e.target.value })}
-              placeholder="例：學生輔導法第19條"
-              className={`${inputCls} mt-2`}
-            />
-          )}
+          </div>
+        )}
+
+        <div className="flex flex-col sm:flex-row gap-2 pt-1">
+          <input
+            type="text"
+            value={form.purposeInput}
+            onChange={(e) => setForm({ ...form, purposeInput: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleAddCustomPurpose();
+              }
+            }}
+            placeholder="✏️ 輸入其他特定目的（例：120 稅務行政），點右側按鈕可新增多筆"
+            className="flex-1 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+          />
+          <button
+            type="button"
+            onClick={handleAddCustomPurpose}
+            className="shrink-0 inline-flex items-center justify-center gap-1.5 bg-brand-50 hover:bg-brand-100 text-brand-800 border border-brand-300 font-bold text-sm px-4 py-2.5 rounded-xl cursor-pointer transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>新增目的</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="border border-slate-200 rounded-2xl p-5 bg-white space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="text-base font-bold text-slate-800">
+            法規依據（可複選，亦可手動新增多筆校內／校外規定） <span className="text-rose-500">*</span>
+          </label>
+          <span className="text-xs font-bold px-3 py-1 rounded-full bg-indigo-100 text-indigo-900">
+            已選 {form.selectedLegalBases.length + form.customLegalBases.length} 項
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2">
+          {LEGAL_BASIS_OPTIONS.map((l) => {
+            const checked = form.selectedLegalBases.includes(l);
+            return (
+              <label
+                key={l}
+                className={`flex items-center gap-3 border rounded-xl px-3.5 py-2.5 cursor-pointer transition-all text-sm font-semibold ${
+                  checked
+                    ? 'border-indigo-600 bg-indigo-50/70 text-indigo-950'
+                    : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:border-indigo-300'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  onChange={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      selectedLegalBases: toggleItem(prev.selectedLegalBases, l),
+                    }))
+                  }
+                  className="w-4 h-4 rounded text-indigo-600 shrink-0"
+                />
+                <span className="leading-snug">{l}</span>
+              </label>
+            );
+          })}
+        </div>
+
+        {form.customLegalBases.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <span className="text-xs font-bold text-slate-500">已新增自訂法規：</span>
+            {form.customLegalBases.map((cl) => (
+              <span
+                key={cl}
+                className="inline-flex items-center gap-1.5 bg-indigo-50 border border-indigo-300 text-indigo-950 text-sm font-bold px-3 py-1 rounded-full"
+              >
+                <span>{cl}</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      customLegalBases: prev.customLegalBases.filter((x) => x !== cl),
+                    }))
+                  }
+                  className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                  title="移除此法規"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-col sm:flex-row gap-2 pt-1">
+          <input
+            type="text"
+            value={form.legalBasisInput}
+            onChange={(e) => setForm({ ...form, legalBasisInput: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleAddCustomLegalBasis();
+              }
+            }}
+            placeholder="✏️ 輸入其他校內外辦法或法規（例：私立學校法、學生學籍管理辦法），可新增多筆"
+            className="flex-1 border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+          <button
+            type="button"
+            onClick={handleAddCustomLegalBasis}
+            className="shrink-0 inline-flex items-center justify-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-300 font-bold text-sm px-4 py-2.5 rounded-xl cursor-pointer transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>新增法規</span>
+          </button>
         </div>
       </div>
     </div>
   );
 
-  // Step 3: 個資項目
   const renderStep3 = () => (
     <div className="space-y-5">
       <div className="flex items-center justify-between">
@@ -676,7 +939,6 @@ export default function ItemFormModal({
     </div>
   );
 
-  // Step 4: 傳送與用途
   const renderStep4 = () => (
     <div className="space-y-6">
       {viewMode === 'wizard' && (
@@ -784,7 +1046,6 @@ export default function ItemFormModal({
         </div>
       </div>
 
-      {/* 是否委外處理（稽核必查獨立欄位） */}
       <div className="border border-amber-200 rounded-xl p-4 bg-amber-50/40 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <label className="text-base font-bold text-slate-800">
@@ -888,7 +1149,6 @@ export default function ItemFormModal({
     </div>
   );
 
-  // Step 5: 保管與銷毀
   const renderStep5 = () => (
     <div className="space-y-6">
       {viewMode === 'wizard' && (
@@ -986,7 +1246,6 @@ export default function ItemFormModal({
                   setForm((p) => ({
                     ...p,
                     retentionPeriod: ret,
-                    // 點選「永久保存」時自動帶入「無需銷毀」，省去重複點擊
                     disposalMethod: ret === '永久保存' ? '無需銷毀' : p.disposalMethod,
                   }))
                 }
@@ -1054,7 +1313,6 @@ export default function ItemFormModal({
   return (
     <div className="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
-        {/* 頂部標題與切換模式按鈕 */}
         <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
           <h3 className="font-bold text-xl text-slate-900 flex items-center gap-2.5 truncate">
             {editingItem ? (
@@ -1096,7 +1354,6 @@ export default function ItemFormModal({
           </div>
         </div>
 
-        {/* 簡潔大字版進度列 */}
         {viewMode === 'wizard' && (
           <div className="px-6 py-3 bg-white border-b border-slate-200 grid grid-cols-5 gap-2 shrink-0">
             {STEPS.map((s) => {
@@ -1135,7 +1392,6 @@ export default function ItemFormModal({
           </div>
         )}
 
-        {/* 表單主體 */}
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
           <div className="p-6 sm:p-8 overflow-y-auto space-y-6 flex-1">
             <div className="bg-rose-50 border border-rose-200 rounded-xl px-4 py-2.5 text-sm sm:text-base font-semibold text-rose-800">
@@ -1161,7 +1417,6 @@ export default function ItemFormModal({
             )}
           </div>
 
-          {/* 底部大按鈕列 */}
           <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
             {viewMode === 'wizard' ? (
               <>

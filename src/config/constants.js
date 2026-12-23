@@ -13,7 +13,6 @@ export const ADMIN_EMAILS = [
   "kaojhih@ckgsh.tn.edu.tw",
 ];
 
-// 10 個處室與檔案編號字首（資訊組已歸入總務處底下）
 export const DEPARTMENTS = [
   { name: "教務處", prefix: "ACA" },
   { name: "學務處", prefix: "STU" },
@@ -27,12 +26,13 @@ export const DEPARTMENTS = [
   { name: "校牧室", prefix: "CHA" },
 ];
 
-// 蒐集之特定目的（法務部常用校園代號；未列出者可於表單手動輸入）
 export const PURPOSE_OPTIONS = [
   "109 教育或訓練行政",
   "158 學生(員)資料管理",
+  "158 學生（員）(含畢、結業生)資料管理",
   "002 人事管理",
   "001 人身保險（如學生平安保險）",
+  "036 存款與匯款",
   "069 契約、類似契約或其他法律關係事務",
   "090 消費者、客戶管理與服務",
   "114 衛生行政（如健康中心傳染病通報）",
@@ -41,7 +41,6 @@ export const PURPOSE_OPTIONS = [
   "176 其他自然人基於正當性目的之蒐集處理利用",
 ];
 
-// 蒐集依據（法規依據；未列出者可於表單手動輸入）
 export const LEGAL_BASIS_OPTIONS = [
   "法律明文規定（如高級中等教育法、教師法、勞基法等｜個資法第19條第1項第1款）",
   "與當事人有契約或類似契約之關係（如入學註冊、聘僱、採購契約｜個資法第19條第1項第2款）",
@@ -49,9 +48,9 @@ export const LEGAL_BASIS_OPTIONS = [
   "當事人自行公開或其他已合法公開之個人資料（個資法第19條第1項第3款）",
   "為增進公共利益所必要（如校園安全維護、防疫通報｜個資法第19條第1項第6款）",
   "執行法定教育行政職務或受主管機關委託辦理（個資法第15條／第16條）",
+  "學校財團法人及所設私立學校會計制度一致規定",
 ];
 
-// 「原始資料」之常見蒐集方法
 export const COLLECTION_METHODS = [
   "當事人／家長親填紙本表單繳交",
   "當事人／家長透過線上表單或網站填報",
@@ -60,7 +59,6 @@ export const COLLECTION_METHODS = [
   "校園門禁刷卡、監視錄影或設備自動紀錄",
 ];
 
-// 「衍生資料」之常見衍生方法
 export const DERIVATION_METHODS = [
   "由既有學籍／成績／出缺勤資料統計運算產生",
   "由既有教職員／人事／薪資資料篩選彙整產生",
@@ -68,12 +66,12 @@ export const DERIVATION_METHODS = [
   "經校內會議、評審、考核或輔導紀錄彙整產出",
 ];
 
-// 法務部個資類別白話文對照表
 export const DATA_CATEGORIES = [
   { code: "C001 辨識個人者", desc: "姓名、電話、地址、Email、相片等" },
   { code: "C002 辨識財務者", desc: "銀行帳號、薪轉帳戶、信用卡號等" },
   { code: "C003 政府資料中之辨識者", desc: "身分證字號、護照、居留證號等" },
   { code: "C011 個人描述", desc: "年齡、性別、出生年月日、國籍等" },
+  { code: "C012 身體描述", desc: "身高、體重、血型等" },
   { code: "C021 家庭情形", desc: "婚姻狀況、父母或配偶姓名等" },
   { code: "C023 家庭其他成員細節", desc: "緊急聯絡人、子女、受扶養人等" },
   { code: "C051 學校紀錄", desc: "學號、成績、出缺勤、獎懲紀錄等" },
@@ -84,7 +82,6 @@ export const DATA_CATEGORIES = [
   { code: "C111 健康紀錄", desc: "★敏感個資：體檢、病歷、特教鑑定等", sensitive: true },
 ];
 
-// 資料利用／揭露方式預設選項
 export const UTILIZATION_OPTIONS = [
   "僅供校內原目的業務使用（不對外揭露）",
   "依法令或主管機關規定申報（如教育部、國教署）",
@@ -100,7 +97,6 @@ export const STORAGE_FORMATS = [
   "NAS/外接硬碟",
 ];
 
-// 對齊校內風險評鑑「財務影響 (1~4分)」之筆數區間標準
 export const DATA_COUNT_OPTIONS = [
   "未滿500筆",
   "500筆(含)~2,000筆以內",

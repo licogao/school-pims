@@ -8,9 +8,6 @@ const escapeHtml = (str) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
 
-/**
- * 取得今日民國年資訊
- */
 export function getTodayRocInfo() {
   const now = new Date();
   const rocYear = now.getFullYear() - 1911;
@@ -23,9 +20,6 @@ export function getTodayRocInfo() {
   };
 }
 
-/**
- * 建立每頁固定顯示的報表大標題區塊
- */
 function buildDocHeaderHtml({ reportTitle, unitTitle, recordNo, reportDate, summaryHtml }) {
   return `
     <div class="doc-header">
@@ -46,9 +40,6 @@ function buildDocHeaderHtml({ reportTitle, unitTitle, recordNo, reportDate, summ
   `;
 }
 
-/**
- * 建立「個資盤點清冊」表格規格
- */
 function buildInventorySpec(rows) {
   const total = rows.length;
   const confirmed = rows.filter((r) => r.reviewStatus === 'confirmed').length;
@@ -159,9 +150,6 @@ function buildInventorySpec(rows) {
   return { summaryHtml, colgroupHtml, theadHtml, bodyRowsHtml };
 }
 
-/**
- * 建立個人資料檔案風險評鑑彙整
- */
 function buildRiskSpec(rows) {
   const total = rows.length;
   const assessed = rows.filter((r) => r.riskAssessment?.riskScore).length;
@@ -279,9 +267,6 @@ function buildRiskSpec(rows) {
   return { summaryHtml, colgroupHtml, theadHtml, bodyRowsHtml };
 }
 
-/**
- * 開啟 A4 橫式正式報表列印預覽視窗並自動分頁
- */
 export function openFormalPrintReport({
   reportType = 'inventory',
   rows = [],
@@ -378,7 +363,6 @@ export function openFormalPrintReport({
     .btn-close { background: #334155; color: #fff; }
     .btn-close:hover { background: #475569; }
 
-    /* 離屏實際尺寸量測沙盒（寬度與 A4 橫式可列印寬度 277mm 完全一致） */
     #measure-sandbox {
       position: absolute;
       left: -9999px;
@@ -388,7 +372,6 @@ export function openFormalPrintReport({
       pointer-events: none;
     }
 
-    /* 每一張獨立 A4 橫式紙張容器 */
     .print-page {
       width: 297mm;
       min-height: 210mm;
@@ -485,7 +468,6 @@ export function openFormalPrintReport({
       border: 2px solid #111827;
     }
 
-    /* 核章簽核區塊 */
     .sign-wrapper {
       margin-top: 14px;
       page-break-inside: avoid;
@@ -566,7 +548,6 @@ export function openFormalPrintReport({
     </div>
   </div>
 
-  <!-- 實際 DOM 高度量測區（分頁完成後自動移除） -->
   <div id="measure-sandbox" aria-hidden="true">
     <div id="mm-ruler" style="height: 100mm; width: 10mm;"></div>
     <div id="measure-header">${docHeaderHtml}</div>
@@ -578,7 +559,6 @@ export function openFormalPrintReport({
     <div id="measure-sign">${signWrapperHtml}</div>
   </div>
 
-  <!-- 分頁後的正式 A4 頁面容器 -->
   <div id="pages-root"></div>
 
   <script>
@@ -595,7 +575,6 @@ export function openFormalPrintReport({
         var pagesRoot = document.getElementById('pages-root');
 
         var pxPerMm = (ruler.getBoundingClientRect().height || 377.95) / 100;
-        // A4 橫式高 210mm 扣除上下邊界 20mm = 190mm；取 178mm 預留安全緩衝避免印表機溢頁
         var maxPagePx = 178 * pxPerMm;
 
         var headerTemplateHtml = headerEl.innerHTML;
@@ -634,7 +613,6 @@ export function openFormalPrintReport({
         }
         pages.push({ rows: currentRows, usedPx: currentUsed, hasSign: false });
 
-        // 安排核章區塊於最後一頁；若空間不足，自動將最後一筆資料連同核章欄移至新頁避免核章落單
         var lastPage = pages[pages.length - 1];
         if (baseTopPx + lastPage.usedPx + signPx <= maxPagePx) {
           lastPage.hasSign = true;

@@ -1,27 +1,24 @@
-import { useState, useEffect } from 'react';
-import { Printer, X, FileText, ShieldAlert, Check, Lock } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import { Printer, X, FileText, ShieldAlert, Check, Lock, Filter } from 'lucide-react';
 import { getTodayRocInfo, openFormalPrintReport } from '../utils/printReport';
 
-/**
- * 核章範本預設組
- */
 const SIGNER_PRESETS = [
   {
     id: 'dept_2',
     label: '處室自評版（2 格）',
-    desc: '各處室印出後請主任核章，交回資訊組存查',
+    desc: '承辦人｜單位主管（處室主任）',
     signers: ['承辦人', '單位主管（處室主任）'],
   },
   {
     id: 'school_3',
-    label: '全校彙整陳核版（3 格）',
-    desc: '資訊組彙整全校總表，統一簽陳校長核定',
+    label: '全校陳核版（3 格）',
+    desc: '承辦人（資訊組）｜總務主任｜校長',
     signers: ['承辦人（資訊組）', '總務主任', '校長'],
   },
   {
-    id: 'full_4',
-    label: '完整四層簽核版（4 格）',
-    desc: '需經組長、單位主管、執行秘書至校長核定',
+    id: 'audit_4',
+    label: '稽核會簽版（4 格）',
+    desc: '承辦人｜單位主管｜個資保護執行秘書｜校長',
     signers: ['承辦人', '單位主管', '個資保護執行秘書', '校長'],
   },
 ];
@@ -32,33 +29,82 @@ export default function PrintReportModal({
   rows = [],
   selectedYear = '115',
   isAdmin = false,
-  defaultUnitTitle = '',
+  defaultUnitTitle = '全校各處室彙整',
   onClose,
   showToast,
 }) {
-  const [unitTitle, setUnitTitle] = useState('');
+  const [unitTitle, setUnitTitle] = useState(defaultUnitTitle);
   const [recordNo, setRecordNo] = useState('');
   const [reportDate, setReportDate] = useState('');
   const [presetId, setPresetId] = useState('dept_2');
-  const [signers, setSigners] = useState(SIGNER_PRESETS[0].signers);
+  const [signers, setSigners] = useState([...SIGNER_PRESETS[0].signers]);
   const [showSignDate, setShowSignDate] = useState(true);
+  const [selectedGroup, setSelectedGroup] = useState('ALL');
+
+  const groupOptions = useMemo(() => {
+    const map = new Map();
+    rows.forEach((r) => {
+      const section = (r.unitSection || '').trim() || '未分類組別';
+      const owner = (r.createdByName || r.createdBy || '').trim();
+      const key = `${section}__${owner}`;
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
+          section,
+          owner,
+          label: owner ? `${section}（${owner}）` : section,
+          count: 0,
+        });
+      }
+      map.get(key).count += 1;
+    });
+    return Array.from(map.values());
+  }, [rows]);
+
+  const printableRows = useMemo(() => {
+    if (selectedGroup === 'ALL') return rows;
+    return rows.filter((r) => {
+      const section = (r.unitSection || '').trim() || '未分類組別';
+      const owner = (r.createdByName || r.createdBy || '').trim();
+      return `${section}__${owner}` === selectedGroup;
+    });
+  }, [rows, selectedGroup]);
 
   useEffect(() => {
     if (!isOpen) return;
-    const today = getTodayRocInfo();
-    setRecordNo(today.recordNo);
-    setReportDate(today.rocDateText);
-    setUnitTitle(defaultUnitTitle || (isAdmin ? '全校各處室彙整' : '本處室'));
+    try {
+      const today = getTodayRocInfo();
+      setRecordNo(today.recordNo);
+      setReportDate(today.rocDateText);
+      setSelectedGroup('ALL');
+      setUnitTitle(defaultUnitTitle || (isAdmin ? '全校各處室彙整' : '本處室'));
 
-    const defaultPreset =
-      isAdmin && (!defaultUnitTitle || defaultUnitTitle.includes('全校'))
-        ? SIGNER_PRESETS[1]
-        : SIGNER_PRESETS[0];
-    setPresetId(defaultPreset.id);
-    setSigners([...defaultPreset.signers]);
-  }, [isOpen, isAdmin, defaultUnitTitle]);
+      const defaultPreset =
+        isAdmin && (!defaultUnitTitle || defaultUnitTitle.includes('全校'))
+          ? SIGNER_PRESETS[1]
+          : SIGNER_PRESETS[0];
+      setPresetId(defaultPreset.id);
+      setSigners([...defaultPreset.signers]);
+    } catch (err) {
+      showToast?.(`初始化列印設定失敗：${err.message}`, 'error');
+    }
+  }, [isOpen, isAdmin, defaultUnitTitle, showToast]);
 
   if (!isOpen) return null;
+
+  const handleGroupChange = (key) => {
+    setSelectedGroup(key);
+    if (key === 'ALL') {
+      setUnitTitle(defaultUnitTitle || (isAdmin ? '全校各處室彙整' : '本處室'));
+      return;
+    }
+    const found = groupOptions.find((g) => g.key === key);
+    if (found) {
+      const baseDept =
+        defaultUnitTitle && !defaultUnitTitle.includes('全校') ? defaultUnitTitle : '';
+      setUnitTitle(baseDept ? `${baseDept}－${found.label}` : found.label);
+    }
+  };
 
   const handleSelectPreset = (preset) => {
     if (!isAdmin) return;
@@ -72,8 +118,8 @@ export default function PrintReportModal({
   };
 
   const handlePrint = () => {
-    if (!rows.length) {
-      showToast('目前畫面上沒有可列印的資料！', 'warning');
+    if (!printableRows.length) {
+      showToast?.('目前畫面上沒有可列印的資料！', 'warning');
       return;
     }
 
@@ -81,16 +127,18 @@ export default function PrintReportModal({
 
     const ok = openFormalPrintReport({
       reportType,
-      rows,
+      rows: printableRows,
       selectedYear,
       unitTitle: unitTitle.trim() || '全校彙整',
       recordNo: recordNo.trim(),
       reportDate: reportDate.trim(),
       signers: finalSigners,
-      fontFamily: 'sans',
       showSignDate,
       onPopupBlocked: () =>
-        showToast('瀏覽器攔截了列印視窗，請允許本網站開啟彈出視窗後再試一次！', 'warning'),
+        showToast?.(
+          '瀏覽器攔截了列印視窗，請允許本網站開啟彈出視窗後再試一次！',
+          'warning'
+        ),
     });
 
     if (ok) {
@@ -99,11 +147,11 @@ export default function PrintReportModal({
   };
 
   const isRisk = reportType === 'risk';
+  const activeSigners = isAdmin ? signers : SIGNER_PRESETS[0].signers;
 
   return (
     <div className="fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden">
-        {/* 頂部標題 */}
         <div
           className={`px-6 py-4 text-white flex items-center justify-between shrink-0 ${
             isRisk ? 'bg-amber-700' : 'bg-brand-800'
@@ -124,63 +172,85 @@ export default function PrintReportModal({
           </button>
         </div>
 
-        {/* 設定內容區 */}
         <div className="p-6 overflow-y-auto space-y-5 flex-1">
           <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 flex items-center justify-between text-sm">
             <span className="text-slate-600">
-              即將列印 <strong>{selectedYear} 學年度</strong> 報表（A4 橫式排版，自動跨頁重印表頭）
+              即將列印 <strong>{selectedYear} 學年度</strong> 報表（A4 橫式排版，每頁自動保留標題與表頭）
             </span>
             <span className="font-bold text-brand-800 bg-brand-50 border border-brand-200 px-2.5 py-0.5 rounded-full">
-              共 {rows.length} 筆
+              共 {printableRows.length} 筆
             </span>
           </div>
 
-          {/* 報表表頭資訊 */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-sm font-bold text-slate-700 mb-1.5">
+          {groupOptions.length > 1 && (
+            <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-4 space-y-2">
+              <label className="flex items-center gap-1.5 text-sm font-bold text-slate-800">
+                <Filter className="w-4 h-4 text-amber-700" />
+                <span>分開列印對象（組別／承辦人）</span>
+              </label>
+              <select
+                value={selectedGroup}
+                onChange={(e) => handleGroupChange(e.target.value)}
+                className="w-full border border-amber-300 bg-white rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              >
+                <option value="ALL">全部合併列印（共 {rows.length} 筆）</option>
+                {groupOptions.map((g) => (
+                  <option key={g.key} value={g.key}>
+                    僅印 {g.label}（{g.count} 筆）
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2">
+              <label className="block text-sm font-bold text-slate-800 mb-1">
                 權責單位名稱
               </label>
               <input
                 type="text"
                 value={unitTitle}
                 onChange={(e) => setUnitTitle(e.target.value)}
-                placeholder="例：教務處（註冊組）"
-                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                placeholder="例如：教務處（註冊組）或 全校各處室彙整"
+                className="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
             <div>
-              <label className="block text-sm font-bold text-slate-700 mb-1.5">
+              <label className="block text-sm font-bold text-slate-800 mb-1">
                 紀錄編號
               </label>
               <input
                 type="text"
                 value={recordNo}
                 onChange={(e) => setRecordNo(e.target.value)}
-                placeholder="例：1151222-001"
-                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-500"
+                className="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
             <div>
-              <label className="block text-sm font-bold text-slate-700 mb-1.5">
-                製表日期（民國年）
+              <label className="block text-sm font-bold text-slate-800 mb-1">
+                製表日期
               </label>
               <input
                 type="text"
                 value={reportDate}
                 onChange={(e) => setReportDate(e.target.value)}
-                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                className="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
               />
             </div>
           </div>
 
-          {/* 核章欄位範本選擇 */}
-          <div className="space-y-3">
-            <label className="block text-sm font-bold text-slate-800">
-              {isAdmin
-                ? '選擇底部核章欄位格式（符合教育部私校安維辦法兩段式核章）'
-                : '底部核章欄位格式'}
-            </label>
+          <div className="border border-slate-200 rounded-xl p-4 bg-slate-50/70 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-sm font-bold text-slate-800">
+                底部核章欄位格式
+              </label>
+              {!isAdmin && (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
+                  <Lock className="w-3.5 h-3.5" /> 已鎖定
+                </span>
+              )}
+            </div>
 
             {isAdmin ? (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -193,77 +263,59 @@ export default function PrintReportModal({
                       onClick={() => handleSelectPreset(preset)}
                       className={`text-left p-3 rounded-xl border-2 transition-all cursor-pointer ${
                         active
-                          ? 'border-brand-600 bg-brand-50/70 shadow-sm'
-                          : 'border-slate-200 bg-white hover:border-brand-300'
+                          ? 'border-brand-600 bg-white shadow-sm'
+                          : 'border-slate-200 bg-white/70 hover:border-brand-300'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-sm font-bold text-slate-900">{preset.label}</span>
-                        {active && <Check className="w-4 h-4 text-brand-700 shrink-0" />}
+                      <div className="flex items-center justify-between text-sm font-bold text-slate-900">
+                        <span>{preset.label}</span>
+                        {active && <Check className="w-4 h-4 text-brand-700" />}
                       </div>
-                      <p className="text-xs text-slate-500 mt-1 leading-snug">{preset.desc}</p>
+                      <div className="text-xs text-slate-500 mt-1 leading-snug">
+                        {preset.desc}
+                      </div>
                     </button>
                   );
                 })}
               </div>
             ) : (
-              <div className="bg-teal-50/70 border border-teal-200 rounded-xl px-4 py-2.5 text-xs text-brand-900 flex items-start gap-2 leading-relaxed">
-                <Lock className="w-4 h-4 text-brand-700 shrink-0 mt-0.5" />
-                <span>
-                  各處室自評報表已鎖定為 <strong>2 格核章（承辦人｜單位主管）</strong>。印出核章後請交回資訊組存查
-                </span>
+              <div className="text-xs text-slate-600 bg-white border border-slate-200 rounded-lg px-3.5 py-2.5">
+                各處室自評報表已鎖定為 2 格核章（承辦人｜單位主管）。印出核章後請交回資訊組存查
               </div>
             )}
 
-            {/* 核章職稱預覽 */}
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2.5">
-              <div className="text-xs font-bold text-slate-600">
-                {isAdmin
-                  ? '核章欄職稱預覽（由左至右，可直接點框修改職稱文字）：'
-                  : '核章欄預覽（由左至右）：'}
-              </div>
-              <div
-                className="grid gap-2"
-                style={{ gridTemplateColumns: `repeat(${signers.length}, minmax(0, 1fr))` }}
-              >
-                {signers.map((role, idx) => (
-                  <div
-                    key={idx}
-                    className="bg-white border border-slate-300 rounded-lg overflow-hidden"
-                  >
-                    <input
-                      type="text"
-                      value={role}
-                      readOnly={!isAdmin}
-                      onChange={(e) => handleSignerChange(idx, e.target.value)}
-                      className={`w-full bg-slate-100 border-b border-slate-300 px-2 py-1.5 text-center text-xs font-bold text-slate-800 focus:outline-none ${
-                        isAdmin ? 'focus:bg-brand-50' : 'cursor-default'
-                      }`}
-                    />
-                    <div className="h-12 flex items-center justify-center text-[11px] text-slate-300">
-                      蓋章處
-                    </div>
-                  </div>
-                ))}
-              </div>
+            <div
+              className="grid gap-2.5 pt-1"
+              style={{
+                gridTemplateColumns: `repeat(${Math.max(1, activeSigners.length)}, minmax(0, 1fr))`,
+              }}
+            >
+              {activeSigners.map((role, idx) => (
+                <div key={idx} className="bg-white border border-slate-300 rounded-lg p-2">
+                  <input
+                    type="text"
+                    disabled={!isAdmin}
+                    value={role}
+                    onChange={(e) => handleSignerChange(idx, e.target.value)}
+                    className="w-full text-center text-sm font-bold text-slate-800 bg-transparent disabled:text-slate-600 focus:outline-none"
+                  />
+                  <div className="h-10 border-t border-dashed border-slate-200 mt-1.5" />
+                </div>
+              ))}
             </div>
-          </div>
 
-          {/* 核章日期選項 */}
-          <div className="flex items-center justify-end pt-2 border-t border-slate-200">
-            <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700 cursor-pointer">
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer pt-1">
               <input
                 type="checkbox"
                 checked={showSignDate}
                 onChange={(e) => setShowSignDate(e.target.checked)}
-                className="w-4 h-4 rounded text-brand-600"
+                className="rounded text-brand-600"
               />
-              <span>核章格內顯示簽核日期底線</span>
+              <span>核章格下方顯示「日期：　年　月　日」欄位</span>
             </label>
           </div>
         </div>
 
-        {/* 底部操作按鈕 */}
         <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-3 shrink-0">
           <button
             type="button"
